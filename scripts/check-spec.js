@@ -49,6 +49,7 @@ const REQUIRED_SECTIONS = [
   "Out of Scope",
   "Source Responsibilities",
   "Requirement Traceability Matrix",
+  "Asset Placement",
   "Source Conflicts",
   "Decision Log",
   "Acceptance Criteria",
@@ -76,6 +77,21 @@ const MATRIX_COLUMNS = [
   ["acceptanceid", "Acceptance ID"],
   ["verificationidevidence", "Verification ID / evidence"],
 ];
+
+const ASSET_PLACEMENT_COLUMNS = [
+  ["assetsource", "Asset / source"],
+  ["reqid", "REQ-ID"],
+  ["placement", "Placement"],
+  ["targetconsumer", "Target / consumer"],
+  ["decisionid", "Decision ID"],
+  ["verificationid", "Verification ID"],
+];
+
+const VALID_ASSET_PLACEMENTS = new Set([
+  "STATIC_RESOURCES",
+  "APP_LOCAL",
+  "CMS_UPLOAD",
+]);
 
 const DECISION_COLUMNS = [
   ["decisionid", "Decision ID"],
@@ -592,6 +608,106 @@ function sectionHasTable(section) {
   return (section || "").split(/\r?\n/).some((line) => line.trim().startsWith("|"));
 }
 
+function isUnresolvedAssetValue(value) {
+  const cleaned = cleanInline(value)
+    .replace(/\(\s*\)|\[\s*\]/g, "")
+    .replace(/^[^\p{L}\p{N}<]+/u, "")
+    .trim();
+  return (
+    isPlaceholder(cleaned) ||
+    /^(?:NONE|N\/A)(?:$|\s*[—:+：-])/i.test(cleaned) ||
+    /^(?:UNKNOWN|UNVERIFIED|BLOCKED)(?:\b|\s*[—:+：-])/i.test(cleaned) ||
+    /^(?:待補|待決定|待確認|未確認|未定|尚未確認|未知)/.test(cleaned)
+  );
+}
+
+function validateAssetPlacement(section, sourceIds, requirementsById, decisions, verificationDefinitions, errors) {
+  const sectionName = "Asset Placement";
+  if (section === null || !section.trim()) return;
+  const content = section.trim();
+  const lines = content.split(/\r?\n/);
+  const tableStarts = lines.filter((line, index) =>
+    line.trim().startsWith("|") &&
+    (index === 0 || !lines[index - 1].trim().startsWith("|")),
+  );
+  const noneDeclarations = lines.filter((line) =>
+    /^(?:[-*]\s+)?`?NONE(?:$|\s*[-—:：])/.test(line.trim()),
+  );
+  if (noneDeclarations.length && tableStarts.length) {
+    errors.push(`${sectionName} cannot combine NONE with a table`);
+    return;
+  }
+  if (!tableStarts.length) {
+    const noAssets = content.match(/^NONE\s*[-—:：]\s*([^\r\n]+)$/);
+    if (!noAssets || isUnresolvedAssetValue(noAssets[1])) {
+      errors.push(`${sectionName} NONE must include a concrete reason or be replaced by an asset table`);
+    }
+    return;
+  }
+
+  if (tableStarts.length !== 1) {
+    errors.push(`${sectionName} must contain a single Markdown table`);
+    return;
+  }
+
+  const table = parseFirstTable(content, sectionName, ASSET_PLACEMENT_COLUMNS, errors);
+  if (!table) return;
+
+  for (const [index, row] of table.rows.entries()) {
+    const prefix = `${sectionName} row ${index + 1}`;
+    const label = (row.assetsource || "").replace(/\bSRC-[A-Z0-9][A-Z0-9-]*\b/gi, "");
+    if (isUnresolvedAssetValue(label)) {
+      errors.push(`${prefix} needs a concrete Asset / source label`);
+    }
+    if (isUnresolvedAssetValue(row.targetconsumer || "")) {
+      errors.push(`${prefix} needs a concrete Target / consumer`);
+    }
+    const placement = cleanInline(row.placement || "");
+    if (!VALID_ASSET_PLACEMENTS.has(placement)) {
+      errors.push(`${prefix} has invalid Placement ${placement || "<empty>"}`);
+    }
+
+    const assetSources = extractIds(row.assetsource || "", "SRC");
+    const reqIds = extractIds(row.reqid || "", "REQ");
+    const decisionIds = extractIds(row.decisionid || "", "DEC");
+    const verificationIds = extractIds(row.verificationid || "", "VT");
+
+    for (const [ids, label, kind, known] of [
+      [assetSources, "Source ID", "source ID", sourceIds],
+      [reqIds, "REQ-ID", "requirement ID", requirementsById],
+      [decisionIds, "Decision ID", "decision ID", decisions],
+      [verificationIds, "Verification ID", "verification ID", verificationDefinitions],
+    ]) {
+      if (!ids.length) errors.push(`${prefix} must reference at least one ${label}`);
+      for (const id of ids) {
+        if (!known.has(id)) errors.push(`${prefix} references unknown ${kind} ${id}`);
+      }
+    }
+
+    for (const reqId of reqIds) {
+      const requirement = requirementsById.get(reqId);
+      if (!requirement) continue;
+      for (const sourceId of assetSources) {
+        if (!requirement.sourceIds.includes(sourceId)) {
+          errors.push(`${prefix} source ${sourceId} is not linked to ${reqId}`);
+        }
+      }
+      for (const decisionId of decisionIds) {
+        if (!requirement.decisionIds.includes(decisionId)) {
+          errors.push(`${prefix} decision ${decisionId} is not linked to ${reqId}`);
+        } else if (decisions.has(decisionId) && !decisions.get(decisionId).reqIds.includes(reqId)) {
+          errors.push(`${prefix} decision ${decisionId} does not map back to ${reqId}`);
+        }
+      }
+      for (const verificationId of verificationIds) {
+        if (!requirement.verificationIds.includes(verificationId)) {
+          errors.push(`${prefix} verification ${verificationId} is not linked to ${reqId}`);
+        }
+      }
+    }
+  }
+}
+
 function validateSpec(specPath, mode) {
   const errors = [];
   let markdown;
@@ -602,6 +718,11 @@ function validateSpec(specPath, mode) {
   }
 
   const sections = collectSections(markdown, errors);
+  const assetPlacementHeadings = markdown.split(/\r?\n/).filter((line) => {
+    const match = line.match(/^##\s+(.+)$/);
+    return match && match[1].split(/\s+\/\s+/)[0].trim().toLowerCase() === "asset placement";
+  });
+  if (assetPlacementHeadings.length > 1) errors.push("duplicate section: Asset Placement");
   const sourceTable = parseFirstTable(
     sections.get("Source Responsibilities"),
     "Source Responsibilities",
@@ -806,6 +927,7 @@ function validateSpec(specPath, mode) {
 
       requirements.push({
         reqId,
+        sourceIds: rowSources,
         status,
         apiPersistence,
         apiContractIsUnresolved,
@@ -1094,6 +1216,15 @@ function validateSpec(specPath, mode) {
       errors.push(`decision ID ${decisionId} is not referenced by any requirement`);
     }
   }
+
+  validateAssetPlacement(
+    sections.get("Asset Placement"),
+    sourceIds,
+    requirementsById,
+    decisions,
+    verificationDefinitions,
+    errors,
+  );
 
   const governance = sections.get("Spec Governance");
   const specRole = cleanInline(bulletValue(governance, "Role") || "").toUpperCase();

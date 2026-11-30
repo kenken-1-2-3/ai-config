@@ -70,6 +70,10 @@ Apply these rules to WOW/GSI projects unless the user explicitly says otherwise.
 - Use Figma MCP context for layout, spacing, sizing, typography, colors, assets, component states, and responsive variants; do not approximate from memory or screenshots alone when MCP data is available.
 - Before calling the implementation complete, compare the built UI against the Figma reference and fix visible mismatches unless the user explicitly accepts a deviation.
 
+## Asset placement
+
+- Before planning or implementing a runtime asset addition, replacement or reference change, follow `rules/static_resources.md` in the ai-config source of truth for placement and verification; apply this even when no spec or Figma workflow is needed.
+
 ## Member Side DESIGN.md
 
 - For member-side UI or design-system work in `Whitelabel_GSI_Platform_Multiverse` and `whitelabel-gsi-platform-multiverse-nx`, look for a relevant `DESIGN.md` before choosing colors, typography, spacing, radius, component styling, or visual tone.

@@ -41,6 +41,7 @@ function validSpec(overrides = {}) {
       "Render the edit form with the save endpoint unavailable.",
     evidence = "PENDING",
     apiNotificationContent,
+    assetPlacement = "NONE — Edit form uses native controls without new product images.",
     matrixHeader = "| REQ-ID | Source anchor / asset | UI surface | API / persistence | Status | Decision ID | Acceptance ID | Verification ID / evidence |",
   } = overrides;
   const decisionContent =
@@ -93,6 +94,8 @@ ${sourceRows.join("\n")}
 ${matrixHeader}
 | --- | --- | --- | --- | --- | --- | --- | --- |
 ${matrixRows.join("\n")}
+
+${assetPlacement === null ? "" : `## Asset Placement\n\n${assetPlacement}\n`}
 
 ## Source Conflicts / 未決與來源衝突
 
@@ -1259,4 +1262,112 @@ test("feature completion requires exact NONE for remaining requirements", (t) =>
 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Remaining \/ blocked REQ IDs as exact NONE/i);
+});
+
+function assetTable(rows) {
+  return [
+    "| Asset / source | REQ-ID | Placement | Target / consumer | Decision ID | Verification ID |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...rows,
+  ].join("\n");
+}
+
+const assetRow = "| Hero (SRC-UI) | REQ-001 | STATIC_RESOURCES | static-resources / site banner | DEC-001 | VT-001 |";
+
+test("Asset Placement accepts NONE with a reason or all three explicit placements", (t) => {
+  for (const assetPlacement of [
+    "NONE: form-only change uses text controls.",
+    "NONE — form-only change uses text controls.",
+    "Use the rules; without assets replace the table with `NONE — <reason>`.\n\n" +
+      assetTable([assetRow]) + "\n\nRecord evidence in the VT.",
+    assetTable([
+      assetRow,
+      "| Icon (SRC-UI) | REQ-001 | APP_LOCAL | assets/icon.png / edit form | DEC-001 | VT-001 |",
+      "| Campaign banner (SRC-UI) | REQ-001 | CMS_UPLOAD | CMS reward banner field | DEC-001 | VT-001 |",
+    ]),
+  ]) {
+    const result = runChecker(makeFixture(t, validSpec({ assetPlacement })), "--ready");
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  }
+});
+
+test("Asset Placement must be present and resolve NONE or a single asset table", (t) => {
+  for (const [assetPlacement, expected] of [
+    [null, /missing section: Asset Placement/i],
+    ["", /section is empty: Asset Placement/i],
+    ["NONE", /Asset Placement.*NONE.*reason/i],
+    ["NONE — TODO", /Asset Placement.*NONE.*reason/i],
+    ["NONE —", /Asset Placement.*NONE.*reason/i],
+    ["NONE — UNKNOWN until implementation", /Asset Placement.*NONE.*reason/i],
+    ["NONE — no product images\n\n" + assetTable([assetRow]), /Asset Placement.*NONE.*table/i],
+    [assetTable([assetRow]) + "\n\nNONE — no product images", /Asset Placement.*NONE.*table/i],
+    [assetTable([assetRow]) + "\n\n" + assetTable([assetRow]), /Asset Placement.*single.*table/i],
+    ["NONE — form only\n\n## Asset Placement\n" + assetTable([assetRow]), /duplicate section: Asset Placement/i],
+  ]) {
+    const result = runChecker(makeFixture(t, validSpec({ assetPlacement })));
+    assert.notEqual(result.status, 0, String(assetPlacement));
+    assert.match(result.stderr, expected);
+  }
+});
+
+test("asset rows require declared placement, concrete asset label and consumer, and valid cross-links", (t) => {
+  for (const [row, expected] of [
+    [assetRow.replace("STATIC_RESOURCES", "SOMEWHERE"), /Asset Placement.*invalid Placement/i],
+    [assetRow.replace("static-resources / site banner", "TBD"), /Asset Placement.*Target \/ consumer/i],
+    [assetRow.replace("Hero (SRC-UI)", "SRC-UI"), /Asset Placement.*Asset \/ source/i],
+    [assetRow.replace("Hero (SRC-UI)", "TODO (SRC-UI)"), /Asset Placement.*Asset \/ source/i],
+    [assetRow.replace("Hero (SRC-UI)", "<asset name> (SRC-UI)"), /Asset Placement.*Asset \/ source/i],
+    [assetRow.replace("Hero (SRC-UI)", "UNKNOWN (SRC-UI)"), /Asset Placement.*Asset \/ source/i],
+    [assetRow.replace("SRC-UI", "SRC-404"), /Asset Placement.*unknown source ID SRC-404/i],
+    [assetRow.replace(" (SRC-UI)", ""), /Asset Placement.*at least one Source ID/i],
+    [assetRow.replace("REQ-001", "REQ-404"), /Asset Placement.*unknown requirement ID REQ-404/i],
+    [assetRow.replace("REQ-001", ""), /Asset Placement.*at least one REQ-ID/i],
+    [assetRow.replace("DEC-001", "DEC-404"), /Asset Placement.*unknown decision ID DEC-404/i],
+    [assetRow.replace("DEC-001", "N/A"), /Asset Placement.*at least one Decision ID/i],
+    [assetRow.replace("VT-001", "VT-404"), /Asset Placement.*unknown verification ID VT-404/i],
+    [assetRow.replace("VT-001", "N/A"), /Asset Placement.*at least one Verification ID/i],
+  ]) {
+    const result = runChecker(makeFixture(t, validSpec({ assetPlacement: assetTable([row]) })));
+    assert.notEqual(result.status, 0, row);
+    assert.match(result.stderr, expected);
+  }
+});
+
+test("asset source, decision and verification links must belong to every cited requirement", (t) => {
+  const base = {
+    matrixRows: [
+      "| REQ-001 | SRC-REQ; SRC-UI; SRC-API; SRC-DEC-001 | Edit form | N/A — no persistence | CONFIRMED | DEC-001 | AC-001 | VT-001 |",
+      "| REQ-002 | SRC-REQ; SRC-API | Independent text form | N/A — no persistence | CONFIRMED | N/A — no decision | AC-001 | VT-002 |",
+    ],
+    activeReqIds: "REQ-001",
+  };
+  for (const [row, expected] of [
+    [assetRow.replace("REQ-001", "REQ-001; REQ-002"), /Asset Placement.*SRC-UI.*not linked to REQ-002/i],
+    [assetRow.replace("REQ-001", "REQ-002"), /Asset Placement.*DEC-001.*not linked to REQ-002/i],
+    [assetRow.replace("VT-001", "VT-002"), /Asset Placement.*VT-002.*not linked to REQ-001/i],
+  ]) {
+    const spec = validSpec({ ...base, assetPlacement: assetTable([row]) })
+      .replace("## Git Flow", "- [ ] VT-002: Verify text form. Evidence: PENDING\n\n## Git Flow");
+    const result = runChecker(makeFixture(t, spec));
+    assert.notEqual(result.status, 0, row);
+    assert.match(result.stderr, expected);
+  }
+});
+
+test("Asset Placement does not change feature completion's verification evidence gate", (t) => {
+  const base = {
+    matrixRows: [
+      "| REQ-001 | SRC-REQ; SRC-UI; SRC-API; SRC-DEC-001 | Edit form | N/A — no persistence | CONFIRMED | DEC-001 | AC-001 | VT-001 |",
+    ],
+    assetPlacement: assetTable([assetRow]),
+    acceptanceChecked: true,
+    verificationChecked: true,
+    featureStatus: "COMPLETE",
+    remainingReqIds: "NONE",
+  };
+  const blocked = runChecker(makeFixture(t, validSpec(base)), "--complete");
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /verification ID VT-001 needs non-placeholder Evidence/i);
+  const complete = runChecker(makeFixture(t, validSpec({ ...base, evidence: "Recorded browser render and target URL" })), "--complete");
+  assert.equal(complete.status, 0, complete.stderr || complete.stdout);
 });

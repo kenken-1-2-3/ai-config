@@ -45,6 +45,9 @@ No exclusions approved.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | REQ-001 | SRC-REQ; SRC-API | Agent delivery form allows email or sms and saving the selected mode | [UNRESOLVED_API] Required delivery_mode is missing from request and response properties in sources/api.json; additionalProperties=false | API_CONTRACT_MISSING | N/A — technical blocker requires no product decision | AC-001 | VT-001 |
 
+## Asset Placement
+NONE — Delivery mode settings use text controls without product images.
+
 ## Source Conflicts
 No same-role conflicts.
 

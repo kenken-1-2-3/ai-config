@@ -72,6 +72,16 @@ UI surface 不是 `N/A + 理由` 時，Source anchor / asset 至少引用一個 
 
 - `<檔案路徑 / 元件 / hook>`：`<要沿用的 pattern，不代表需求上限>`
 
+## Asset Placement / 資源放置
+
+依 [資源放置規則](/Users/kenyu/wow/ai-config/rules/static_resources.md#asset-placement) 判斷。沒有新增／替換 runtime 素材或引用變更時，刪除下表並寫 `NONE — <具體原因>`，不可與表格並存；設計參考圖、測試截圖不算 runtime 素材。
+
+| Asset / source | REQ-ID | Placement | Target / consumer | Decision ID | Verification ID |
+| --- | --- | --- | --- | --- | --- |
+| `<素材名稱；SRC-ID>` | REQ-001 | `<STATIC_RESOURCES / APP_LOCAL / CMS_UPLOAD>` | `<目標 repo/path 或既有上傳契約；實際 consumer/resolver>` | DEC-001 | VT-001 |
+
+同一放置策略的素材可合併一列，但須明確列出檔案或有界清單。來源、DEC、VT 都必須已連到該列每個 REQ；不複製來源文件、決策或驗收表。理由放在下方 Decision Log；STATIC_RESOURCES 的環境路徑、resolver、快取與發布先後也寫在該 DEC。載入／解碼／快取與實際畫面證據依規則寫入對應 VT，保留所有既有驗收。技術決策可引用 Implementation pattern 來源；只有原本需要使用者授權的範圍或產品決策才要求 User decision。
+
 ## Decision Log / 關鍵決策與理由
 
 | Decision ID | Date | REQ-ID | Decision + reason | Approval / source |
