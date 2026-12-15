@@ -18,7 +18,7 @@ Harness-agnostic delegation, context-budget and verification rules. Claude Code 
 - 不為單次 deterministic check、短 read-back、同一檔案的小修或純粹「可能比較快」而開 subagent；委派與整合成本也要算進 context budget。
 - 不派多個 worker 重做同一份分析。需要第二觀點時，把它明確定義成 review，並只在下方列出的高風險條件使用。
 - The Codex quality-first serial handoff below is the only exception to the parallel-subtask requirement and to the ban on delegating small/single-file changes. Its purpose is separation of judgment from implementation, not concurrency.
-- This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment diagnosis phase when the main agent cannot switch to its binding. Deterministic checks, short read-backs, and other unresolved judgment remain with the main agent.
+- This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment phase defined below when the main agent cannot switch to its binding. Deterministic checks, short read-backs, and other unresolved judgment remain with the main agent.
 
 ### Quality-first serial handoff (Codex pilot, started 2026-08-17)
 
@@ -27,10 +27,10 @@ Keep model identifiers in this registry only. When models change, update the bin
 | Role family | Current binding | Reasoning effort | Responsibility |
 |---|---|---|---|
 | Judgment | `gpt-6.2-sol` | `high` | Coordination, routine requirements and specification, existing-architecture analysis, and routine acceptance |
-| Specialist Judgment | `gpt-6-astra` | `high` | Complex or high-risk judgment, unknown-root-cause diagnosis, high-risk acceptance and review, final release judgment |
+| Specialist Judgment | `gpt-6.3-astra` | `high` | Complex or high-risk judgment, unknown-root-cause diagnosis, high-risk acceptance and review, final release judgment |
 | Execution | `gpt-6.2-sol` | `medium` | Bounded lookup, implementation, test authoring, and known-root-cause fixes |
 | Interaction Execution (pilot) | `gpt-6.1-terra` | `medium` | Authorized browser interaction, visual evidence collection and source-bounded writing; subject to the pilot scope below |
-| Testing | `gpt-5.6-luna` | `low` | Read-only execution of already specified verification commands or cases and exact output reporting |
+| Testing | `gpt-6-luna` | `low` | Read-only execution of already specified verification commands or cases and exact output reporting |
 
 The table below governs model and effort for eligible workloads; it does not require delegation for short checks or change the active session's model. The main Judgment agent may run a routine single short lookup or check directly. Apply any model or effort change through an exposed, supported runtime control; writing this rule does not switch a running worker.
 
@@ -40,6 +40,7 @@ The table below governs model and effort for eligible workloads; it does not req
 | Scoped, known-source file, flow, or configuration lookup | Execution | `medium` |
 | Clear routine implementation; known-root-cause fix | Execution | `medium` |
 | Figma PC/H5 multi-state implementation; multi-module or complex-state known-root-cause fix | Execution | `high` |
+| Complex cross-project planning or consequential API-contract decisions before implementation | Specialist Judgment | `high` |
 | Unknown-root-cause, cross-system, or intermittent bug diagnosis | Specialist Judgment | `high` |
 | Ordinary test-code authoring against frozen approved behavior | Execution | `medium` |
 | Complex-state or edge-case test-code authoring against frozen approved behavior | Execution | `high` |
@@ -60,9 +61,10 @@ The table below governs model and effort for eligible workloads; it does not req
 
 - Before each phase, compare its role-required model and effort with exposed actual runtime settings when available; configured defaults are not proof of the active binding. Use supported runtime controls to resolve a mismatch, and disclose unavailable or unverified bindings through the fallback policy below.
 - Use retained runtime binding evidence while it remains valid for the same worker and phase requirement; refresh it after a worker, binding, or relevant runtime-state change, or when uncertain. Comparing per phase does not require querying the same unchanged settings at every tool step.
-- Route unknown-root-cause diagnosis to Specialist Judgment before bounded Execution fixes. If the main agent cannot switch to that binding, a bounded native Specialist Judgment diagnosis handoff is allowed even when serial; provide a source packet with the symptom, evidence and source anchors, allowed and forbidden paths, objective diagnosis acceptance criteria, and baseline state. This exception does not authorize short lookups or read-backs.
+- Route unknown-root-cause diagnosis to Specialist Judgment before bounded Execution fixes.
+- If the main agent cannot switch to the required specialist binding, a bounded native handoff for the required Specialist Judgment phase is allowed even when serial. Provide the decision or symptom, evidence and source anchors, allowed and forbidden paths, objective acceptance criteria and baseline state. This exception does not authorize short lookups or read-backs.
 - Use the default Judgment binding at `high` for ordinary task coordination, requirements/specification and existing-architecture analysis, integrating scoped lookup results, and routine acceptance against defined criteria. Bounded known-source tracing may go to Execution as shown above; Judgment retains requirements and acceptance ownership.
-- Route conflicting authoritative sources, unclear cross-site impact, new architecture or consequential cross-system tradeoffs, unknown-root-cause diagnosis, and consequential payment, permission, security, or release-readiness judgment to Specialist Judgment at `high`. Route only the affected phase, then return to the default Judgment binding for routine follow-ups; the main Judgment agent retains ownership and does not redo routine work in the specialist phase.
+- Before dependent implementation, use Specialist Judgment at `high` for complex cross-project planning, conflicting authoritative sources, unclear cross-site impact, new architecture, consequential API contracts, cross-system tradeoffs, payments, permissions or security decisions. Resolve scope, shared ownership and acceptance risks from evidence. Keep release-readiness judgment with the specialist. Hand back only the affected decision and evidence to Judgment for routine follow-ups without repeating completed analysis.
 - If a required model or effort control is unavailable, disclose the missing binding and follow the fallback policy below; never claim that a written rule changed a running worker.
 - Missing requirements or API facts still require authoritative evidence or user decisions; effort does not authorize guessing or bypassing blockers. Existing approval, scope, test, and release safeguards remain unchanged.
 
@@ -72,7 +74,7 @@ For a Codex request that changes code or behavior:
 2. After the work is bounded, execute inline when the main runtime already matches the Execution registry model and workload-table effort. Otherwise spawn one native execution-focused worker with that binding, or resume one only when its known model, effort, scope, and current state match the packet. This serial handoff is allowed even when there is only one coherent implementation task. A small coherent task may remain with the main Judgment agent as an explicitly disclosed quality-first fallback when a handoff would duplicate context without useful separation; preserve the same acceptance quality. Independent tasks or useful judgment/implementation separation remain eligible for workers. Give a worker only the acceptance packet and necessary file anchors, not the full conversation. This inline fallback does not remove the required Specialist Judgment diagnosis or high-risk acceptance phases.
 3. The Execution worker must not edit locked acceptance artifacts, weaken or skip existing checks, introduce test-only production paths, or change fixtures/config merely to make a check pass. If the contract and executable behavior cannot both be satisfied, stop and return `CONTRACT_CONFLICT` with the exact conflicting clauses and evidence.
 4. The main Judgment agent owns integration and final verification. Compare the resulting diff and locked artifacts with the recorded baseline, inspect every changed hunk, rerun the relevant deterministic checks in the real execution path, and judge every blocking acceptance criterion individually. Green tests or an aggregate pass percentage cannot override a failed critical criterion.
-5. Send a localized correction with a known root cause back to the same Execution worker with the failing evidence. Return to the Judgment agent for diagnosis or re-planning when the root cause is unknown, assumptions changed, `CONTRACT_CONFLICT` was returned, a locked artifact changed, or two correction rounds failed.
+5. Send a localized correction with a known root cause back to the same Execution worker with the failing evidence. Return changed assumptions, `CONTRACT_CONFLICT` or locked-artifact changes to Judgment for re-planning. For an unknown cause or after two failed correction rounds on the same defect, route to Specialist Judgment for re-diagnosis before more fixes. Use `xhigh` only if the `high` investigation leaves competing explanations that further evidence can distinguish. Report missing evidence or access instead of raising effort to guess.
 6. Do not silently substitute a different model when a binding is unavailable. Preserve the task state, report the unavailable binding, and either use the Judgment agent as an explicit quality-first fallback or ask the user when the fallback would materially change cost, latency, or scope.
 7. When this pilot routes implementation, the final report must include the route used, correction-round count, acceptance evidence, and anything not verified. Never include model or tool attribution in commit or PR text.
 
@@ -82,7 +84,7 @@ For a Codex request that changes code or behavior:
 - Test writing is separate from test execution. Execution may add implementation-level tests only against frozen approved expected behavior. Judgment owns acceptance criteria, novel expectations, and ambiguous failures. Testing is read-only and may not change code, tests, fixtures, configuration, scope, or expected results.
 - Testing at `low` executes exact specified checks only; it does not interpret ambiguous output, diagnose causes, or judge visual correctness. Browser visual evidence follows the Interaction pilot scope and workload-table effort; final acceptance remains with Judgment, and high-risk judgment retains Specialist Judgment.
 - Give the Testing worker the frozen acceptance packet, exact commands or cases, required environment, and log location. It must not edit code, locked tests, fixtures, snapshots, or configuration; it must not reduce required test scope or create new test expectations.
-- The Testing worker reports the actual command and environment, exit status, evidence or log path, and `PASS`, `FAIL`, `BLOCKED`, or `UNVERIFIED` for each checked criterion. A skipped, blocked, or failing check never becomes success, and partial evidence never establishes root cause.
+- The Testing worker reports the actual command and environment, exit status, evidence or log path, and `PASS`, `FAIL`, `BLOCKED`, or `UNVERIFIED` for each checked criterion. Separate discovered, executed and skipped counts when tests skip. A skipped, blocked, or failing check never becomes success, and partial evidence never establishes root cause.
 - Route planning of new test expectations and ambiguous failures to Judgment. Route fixes only after the root cause is established, and then to Execution. Main Judgment retains final verification and acceptance responsibilities.
 
 若 harness 不支援 delegation，使用 summarize-and-discard：大量讀取後保留結論、決策、operative constraints 與 `file:line`，不要反覆重讀 raw output；缺少必要條款時依 `rules/skill_trigger_guard.md` 重載來源。

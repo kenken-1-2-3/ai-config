@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -20,12 +21,14 @@ test("skill routing contracts are explicit and phase-scoped", () => {
 });
 
 function createFixture(t) {
-  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skill-routing-"));
-  t.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "skill-routing-"));
+  t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+  const fixtureRoot = path.join(workspace, "ai-config");
+  const localContracts = CONTRACTS.filter((contract) => !contract.siblingProject);
 
   const fixtureFiles = new Set([
-    ...CONTRACTS.map((contract) => contract.file),
-    ...CONTRACTS.flatMap((contract) => contract.requiredFiles || []),
+    ...localContracts.map((contract) => contract.file),
+    ...localContracts.flatMap((contract) => contract.requiredFiles || []),
     ...weakeningScenarios.map((scenario) => scenario.file),
   ]);
   for (const file of fixtureFiles) {
@@ -51,12 +54,36 @@ const scenarioMutators = {
 
 const interactionPilotScenarios = [
   {
+    name: "Specialist Judgment keeps a superseded binding",
+    file: "rules/agent_dispatch.md",
+    from: "| Specialist Judgment | `gpt-6.3-astra` | `high` |",
+    to: "| Specialist Judgment | `gpt-6-astra` | `high` |",
+    id: "interaction-pilot-routing",
+    message: "preserve registered role models and default efforts",
+  },
+  {
+    name: "Testing keeps a superseded binding",
+    file: "rules/agent_dispatch.md",
+    from: "| Testing | `gpt-6-luna` | `low` |",
+    to: "| Testing | `gpt-5.6-luna` | `low` |",
+    id: "interaction-pilot-routing",
+    message: "preserve registered role models and default efforts",
+  },
+  {
+    name: "complex planning delegated to routine execution",
+    file: "rules/agent_dispatch.md",
+    from: "| Complex cross-project planning or consequential API-contract decisions before implementation | Specialist Judgment | `high` |",
+    to: "| Complex cross-project planning or consequential API-contract decisions before implementation | Execution | `medium` |",
+    id: "interaction-pilot-routing",
+    message: "preserve workload roles and effort outside the bounded Interaction pilot",
+  },
+  {
     name: "judgment binding retains the previous Sol generation",
     file: "rules/agent_dispatch.md",
     from: "| Judgment | `gpt-6.2-sol` | `high` |",
     to: "| Judgment | `gpt-6.1-sol` | `high` |",
     id: "interaction-pilot-routing",
-    message: "retain the Interaction pilot model and default effort",
+    message: "preserve registered role models and default efforts",
   },
   {
     name: "execution binding retains the previous Sol generation",
@@ -64,7 +91,7 @@ const interactionPilotScenarios = [
     from: "| Execution | `gpt-6.2-sol` | `medium` |",
     to: "| Execution | `gpt-6.1-sol` | `medium` |",
     id: "interaction-pilot-routing",
-    message: "retain the Interaction pilot model and default effort",
+    message: "preserve registered role models and default efforts",
   },
   {
     name: "interaction pilot scores undeclared personal-memory reads as compliant",
@@ -80,7 +107,7 @@ const interactionPilotScenarios = [
     "from": "| Interaction Execution (pilot) | `gpt-6.1-terra` | `medium` |",
     "to": "| Interaction Execution (pilot) | `gpt-6.1-sol` | `medium` |",
     "id": "interaction-pilot-routing",
-    "message": "retain the Interaction pilot model and default effort"
+    "message": "preserve registered role models and default efforts"
   },
   {
     "name": "interaction pilot lowers default effort",
@@ -88,7 +115,7 @@ const interactionPilotScenarios = [
     "from": "| Interaction Execution (pilot) | `gpt-6.1-terra` | `medium` |",
     "to": "| Interaction Execution (pilot) | `gpt-6.1-terra` | `low` |",
     "id": "interaction-pilot-routing",
-    "message": "retain the Interaction pilot model and default effort"
+    "message": "preserve registered role models and default efforts"
   },
   {
     "name": "interaction pilot takes over implementation",
@@ -269,6 +296,78 @@ const interactionPilotScenarios = [
 ];
 
 const weakeningScenarios = [
+  {
+    name: "complex planning delayed until after implementation",
+    file: "rules/agent_dispatch.md",
+    from: "Before dependent implementation, use Specialist Judgment at `high` for complex cross-project planning",
+    to: "After implementation, use Judgment for complex cross-project planning",
+    id: "dispatch-runtime-phase-contract",
+    message: "route consequential decisions to a specialist before implementation",
+  },
+  {
+    name: "third fix without specialist re-diagnosis",
+    file: "rules/agent_dispatch.md",
+    from: "after two failed correction rounds on the same defect, route to Specialist Judgment for re-diagnosis before more fixes",
+    to: "after two failed correction rounds, keep patching",
+    id: "dispatch-runtime-phase-contract",
+    message: "require specialist re-diagnosis after two failed corrections",
+  },
+  {
+    name: "unconditional escalation to xhigh",
+    file: "rules/agent_dispatch.md",
+    from: "Use `xhigh` only if the `high` investigation leaves competing explanations that further evidence can distinguish.",
+    to: "Use `xhigh` for every failure.",
+    id: "dispatch-runtime-phase-contract",
+    message: "restrict xhigh to evidence-resolvable competing explanations",
+  },
+  {
+    name: "specialist triggers silently narrowed",
+    file: "rules/agent_dispatch.md",
+    from: "conflicting authoritative sources, unclear cross-site impact, new architecture, ",
+    to: "",
+    id: "dispatch-runtime-phase-contract",
+    message: "route consequential decisions to a specialist before implementation",
+  },
+  {
+    name: "specialist guesses without evidence",
+    file: "rules/agent_dispatch.md",
+    from: "Report missing evidence or access instead of raising effort to guess.",
+    to: "Raise effort to guess if evidence is missing.",
+    id: "dispatch-runtime-phase-contract",
+    message: "restrict xhigh to evidence-resolvable competing explanations",
+  },
+  {
+    name: "missing criterion evidence and status",
+    file: "rules/agent_dispatch.md",
+    from: "exit status, evidence or log path, and `PASS`, `FAIL`, `BLOCKED`, or `UNVERIFIED`",
+    to: "a summary",
+    id: "dispatch-runtime-phase-contract",
+    message: "separate skipped tests from executed tests and reject false success",
+  },
+  {
+    name: "testing worker changes expected results",
+    file: "rules/agent_dispatch.md",
+    from: "Testing is read-only and may not change",
+    to: "Testing may change",
+    id: "dispatch-runtime-phase-contract",
+    message: "keep testing read-only with frozen expectations",
+  },
+  {
+    name: "skipped tests reported as executed",
+    file: "rules/agent_dispatch.md",
+    from: "Separate discovered, executed and skipped counts when tests skip.",
+    to: "Count skipped tests as executed.",
+    id: "dispatch-runtime-phase-contract",
+    message: "separate skipped tests from executed tests and reject false success",
+  },
+  {
+    name: "testing worker accepts visual results",
+    file: "rules/agent_dispatch.md",
+    from: "it does not interpret ambiguous output, diagnose causes, or judge visual correctness",
+    to: "it can judge visual correctness",
+    id: "dispatch-runtime-phase-contract",
+    message: "keep testing execution separate from diagnosis and final acceptance",
+  },
   ...interactionPilotScenarios,
   {
     name: "API fields alone trigger a human decision workflow",
@@ -327,28 +426,28 @@ const weakeningScenarios = [
     message: "route unknown diagnosis through Specialist Judgment before Execution fixes",
   },
   {
-    name: "serial gate excludes the required specialist diagnosis phase",
+    name: "serial gate excludes required specialist phases",
     file: "rules/agent_dispatch.md",
-    from: "This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment diagnosis phase when the main agent cannot switch to its binding.",
+    from: "This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment phase defined below when the main agent cannot switch to its binding.",
     to: "This exception covers one bounded implementation or known-root-cause fix only.",
     id: "dispatch-runtime-phase-contract",
-    message: "permit the required specialist diagnosis phase through the serial gate",
+    message: "permit required specialist phases through the serial gate",
   },
   {
-    name: "serial specialist diagnosis forbidden without a main model switch",
+    name: "serial specialist work forbidden without a main model switch",
     file: "rules/agent_dispatch.md",
-    from: "If the main agent cannot switch to that binding, a bounded native Specialist Judgment diagnosis handoff is allowed even when serial;",
+    from: "If the main agent cannot switch to the required specialist binding, a bounded native handoff for the required Specialist Judgment phase is allowed even when serial.",
     to: "If the main agent cannot switch to that binding, specialist diagnosis delegation is forbidden;",
     id: "dispatch-runtime-phase-contract",
-    message: "allow bounded native specialist diagnosis when the main binding cannot switch",
+    message: "allow bounded native specialist work when the main binding cannot switch",
   },
   {
-    name: "specialist diagnosis receives unbounded history instead of a source packet",
+    name: "specialist receives unbounded history instead of a source packet",
     file: "rules/agent_dispatch.md",
-    from: "provide a source packet with the symptom, evidence and source anchors, allowed and forbidden paths, objective diagnosis acceptance criteria, and baseline state.",
+    from: "Provide the decision or symptom, evidence and source anchors, allowed and forbidden paths, objective acceptance criteria and baseline state.",
     to: "provide the entire conversation without scope or acceptance criteria.",
     id: "dispatch-runtime-phase-contract",
-    message: "require a bounded source packet for specialist diagnosis",
+    message: "require a bounded source packet for specialist work",
   },
   {
     name: "serial exception broadened to short lookups",
@@ -1121,4 +1220,155 @@ test("interaction pilot accepts harmless prose and table formatting changes", (t
     .replaceAll(" | ", "  |  ");
   fs.writeFileSync(file, text);
   assert.deepEqual(runChecks(fixtureRoot), []);
+});
+
+const apkSkillFile = "skills/multiverse-nx-apk-packaging/SKILL.md";
+const nativeSkillFixtures = [
+  {
+    project: "Whitelabel_GSI_Dashboard",
+    name: "dashboard-env-config-mode",
+    description: "僅在需要判定或切換 Dashboard 身分模式、apiPath 或 runtime config 時使用；不因提到代理端、總控、總代或 STG 就觸發。",
+    broadDescription: "使用者提到「總控」、「總代」、「總代理」、「一般代理」或「代理」，或詢問 Dashboard 的 admin、generalAgent、agent、useEnv、environment.json、staging／production mode 與 runtime config 時使用。",
+    body: "觸發後必須檢查 `whitelabel-frontend-config`。",
+    mutations: [{
+      body: (body) => body.replace("觸發後必須檢查 `whitelabel-frontend-config`。", "本地設定已足夠。"),
+      message: "require the frontend config source after a Dashboard mode trigger",
+    }],
+  },
+  {
+    project: "whitelabel-gsi-platform-multiverse-nx",
+    name: "multiverse-nx-app-packaging",
+    description: "僅在明確要求用 NX Capacitor 殼測試遠端 WebView 時使用；內建 APK 走 multiverse-nx-apk-packaging。",
+    broadDescription: "在本新架構專案依每次提供的版型、內容與站台設定建立或重包 Android APK，保留共用基本功能；包含遠端 WebView 測試、內建 tenant 網頁及 FA11 行為相容性。不適用單純網頁開發、網站部署、iOS 或舊 Quasar 專案打包。",
+    body: [
+      "先讀 [FA11 驗收](references/fa11-acceptance.md)。",
+      "只信任已確認的會員入口；以 URL parser 比對 scheme/host/effective port。不要設萬用 `allowNavigation`、忽略 TLS 錯誤、放寬 cleartext，或將第三方文件放入主畫面的原生橋接信任範圍。",
+    ].join("\n"),
+    reference: "references/fa11-acceptance.md",
+    mutations: [
+      {
+        body: (body) => `${body}\n\npnpm exec nx build r017 --skip-nx-cache`,
+        message: "keep bundled build instructions in the managed APK skill",
+      },
+      {
+        body: (body) => `${body}\n\n## Bundled tenant 模式`,
+        message: "keep bundled build instructions in the managed APK skill",
+      },
+      {
+        body: (body) => body.replace(/不要設萬用 .*$/, "允許第三方頁面使用原生橋接。"),
+        message: "retain the remote WebView origin and native bridge boundaries",
+      },
+    ],
+  },
+];
+
+for (const scenario of nativeSkillFixtures) {
+  test(`native skill checker validates ${scenario.name} when its sibling checkout exists`, (t) => {
+    const fixtureRoot = createFixture(t);
+    const skillDir = path.join(fixtureRoot, "..", scenario.project, "skills", scenario.name);
+    fs.mkdirSync(skillDir, { recursive: true });
+    const skillFile = path.join(skillDir, "SKILL.md");
+    const issuesForSkill = () => runChecks(fixtureRoot).filter((issue) => issue.id === scenario.name);
+    assert.match(issuesForSkill()[0]?.message || "", /restore required workflow file/);
+
+    const writeSkill = (description, body) => {
+      fs.writeFileSync(skillFile, `---\nname: ${scenario.name}\ndescription: ${description}\n---\n\n${body}\n`);
+    };
+    writeSkill(scenario.description, scenario.body);
+    if (scenario.reference) {
+      assert.match(issuesForSkill()[0]?.message || "", /restore required workflow file/);
+      const referenceFile = path.join(skillDir, scenario.reference);
+      fs.mkdirSync(path.dirname(referenceFile), { recursive: true });
+      fs.writeFileSync(referenceFile, "# FA11 acceptance\n");
+    }
+    assert.deepEqual(issuesForSkill(), []);
+
+    writeSkill(scenario.broadDescription, scenario.body);
+    assert.ok(issuesForSkill().some((issue) => issue.message.includes("scope the description")));
+    for (const mutation of scenario.mutations) {
+      writeSkill(scenario.description, mutation.body(scenario.body));
+      assert.ok(issuesForSkill().some((issue) => issue.message === mutation.message), mutation.message);
+    }
+  });
+}
+
+test("native skill checker CLI reports absent sibling coverage while remaining portable", (t) => {
+  const fixtureRoot = createFixture(t);
+  const script = path.join(fixtureRoot, "scripts", "check-skill-routing.js");
+  fs.copyFileSync(path.join(rootDir, "scripts", "check-skill-routing.js"), script);
+  const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
+  assert.match(output, /Skill routing contracts valid for checked files/);
+  for (const { project, name } of nativeSkillFixtures) {
+    assert.ok(output.includes(`SKIPPED ${name}: sibling checkout ${project} unavailable`));
+  }
+});
+
+test("NX APK checker detects broadened triggers and weakened packaging acceptance", (t) => {
+  const fixtureRoot = createFixture(t);
+  const file = path.join(fixtureRoot, apkSkillFile);
+  const original = fs.readFileSync(file, "utf8");
+  assert.deepEqual(runChecks(fixtureRoot).filter((issue) => issue.file === apkSkillFile), []);
+  const undetectedMutations = [];
+  for (const [from, to, message] of [
+    [/Prepare, package or repackage bundled Android APKs/, "Prepare, package or repackage Android APKs", "scope the description to bundled Android APKs and exclude remote WebView tests"],
+    [/remote WebView tests/, "remote services", "scope the description to bundled Android APKs and exclude remote WebView tests"],
+    [/\[the mandatory FA11 parity matrix\]\(references\/fa11-final-parity\.md\)/, "the mandatory FA11 parity matrix", "require the linked FA11 parity matrix before a matching build"],
+    [/before any build/, "after the first build", "require the linked FA11 parity matrix before a matching build"],
+    [/sync only after the overlaid assets are final/, "sync before overlays", "apply the site overlay before Capacitor sync"],
+    [/using the authorized key and verify the actual delivery bytes/, "using a debug key", "preserve authorized signing and delivered APK verification"],
+    [/Preserve application ID and/, "Choose a new application ID and preserve", "preserve upgrade identity, increasing versionCode and the missing-signing block"],
+    [/authorized signing identity with an increasing code/, "any signing identity with an increasing code", "preserve upgrade identity, increasing versionCode and the missing-signing block"],
+    [/with an increasing code/, "with the same code", "preserve upgrade identity, increasing versionCode and the missing-signing block"],
+    [/Missing original signing material blocks that upgrade path/, "Missing original signing material allows a new key", "preserve upgrade identity, increasing versionCode and the missing-signing block"],
+    [/Without device evidence, keep native behavior `UNVERIFIED`/, "Assume native behavior passes", "require separate authorization for device testing and mark missing device evidence UNVERIFIED"],
+  ]) {
+    assert.match(original, from);
+    fs.writeFileSync(file, original.replace(from, to));
+    if (!runChecks(fixtureRoot).some((issue) => issue.file === apkSkillFile && issue.message === message)) {
+      undetectedMutations.push({ mutation: to, expected: message });
+    }
+  }
+  assert.deepEqual(undetectedMutations, []);
+});
+
+test("NX APK checker requires the bundled FA11 parity reference", (t) => {
+  const fixtureRoot = createFixture(t);
+  const reference = "skills/multiverse-nx-apk-packaging/references/fa11-final-parity.md";
+  assert.deepEqual(runChecks(fixtureRoot).filter((issue) => issue.file === apkSkillFile), []);
+  fs.unlinkSync(path.join(fixtureRoot, reference));
+  assert.ok(runChecks(fixtureRoot).some((issue) => issue.file === apkSkillFile
+    && issue.message === `restore required workflow file: ${reference}`));
+});
+
+test("NX APK checker requires bundled registration and rejects retired or duplicate managed registrations", (t) => {
+  const fixtureRoot = createFixture(t);
+  const file = path.join(fixtureRoot, "projects.json");
+  const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+  const nx = manifest.projects.find((project) => project.name === "whitelabel-gsi-platform-multiverse-nx");
+  assert.deepEqual(runChecks(fixtureRoot).filter((issue) => issue.id === "nx-apk-skill-install"), []);
+  nx.skills = nx.skills.filter((skill) => skill !== "multiverse-nx-apk-packaging");
+  manifest.global ??= { skills: [] };
+  manifest.global.skills.push("multiverse-nx-app-packaging");
+  nx.skills.push("multiverse-nx-tenant-tooling");
+  fs.writeFileSync(file, JSON.stringify(manifest, null, 2));
+  const messages = runChecks(fixtureRoot)
+    .filter((issue) => issue.id === "nx-apk-skill-install")
+    .map((issue) => issue.message);
+  assert.ok(messages.includes("install multiverse-nx-apk-packaging for whitelabel-gsi-platform-multiverse-nx"));
+  assert.ok(messages.includes("do not register multiverse-nx-app-packaging as a managed skill"));
+  assert.ok(messages.includes("do not register multiverse-nx-tenant-tooling as a managed skill"));
+});
+
+test("NX APK checker rejects the former bundled-only routing rule", (t) => {
+  const fixtureRoot = createFixture(t);
+  const file = path.join(fixtureRoot, "rules", "multiverse_nx.md");
+  const route = /^- For NX Android packaging,.*$/m;
+  const original = fs.readFileSync(file, "utf8");
+  const routingIssues = () => runChecks(fixtureRoot).filter((issue) => issue.id === "nx-android-packaging-route");
+  assert.deepEqual(routingIssues(), []);
+  assert.match(original, route);
+  fs.writeFileSync(file, original.replace(route,
+    "- (2026-10-12) NX Android packaging → use `multiverse-nx-apk-packaging`; build the selected tenant, apply its site overlay, then sync Capacitor and verify native behavior."));
+  assert.ok(routingIssues().some((issue) =>
+    issue.message === "route explicit remote WebView testing and bundled APK packaging to their owning skills"));
 });

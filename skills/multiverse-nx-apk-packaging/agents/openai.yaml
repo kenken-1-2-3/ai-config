@@ -1,0 +1,6 @@
+interface:
+  display_name: "NX 內建版型 APK"
+  short_description: "打包內建版型的 NX 會員端 APK，核對站台設定、原生功能與簽章"
+  default_prompt: "使用 $multiverse-nx-apk-packaging 依這張單準備內建版型的 Android APK，先核對站台與原生整合缺口並記錄驗證結果。"
+policy:
+  allow_implicit_invocation: true

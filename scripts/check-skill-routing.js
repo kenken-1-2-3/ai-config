@@ -13,12 +13,12 @@ const CONTRACTS = [
         header: ["Role family", "Current binding", "Reasoning effort", "Responsibility"],
         expectedRows: [
           ["Judgment", "gpt-6.2-sol", "high"],
-          ["Specialist Judgment", "gpt-6-astra", "high"],
+          ["Specialist Judgment", "gpt-6.3-astra", "high"],
           ["Execution", "gpt-6.2-sol", "medium"],
           ["Interaction Execution (pilot)", "gpt-6.1-terra", "medium"],
-          ["Testing", "gpt-5.6-luna", "low"],
+          ["Testing", "gpt-6-luna", "low"],
         ],
-        message: "retain the Interaction pilot model and default effort",
+        message: "preserve registered role models and default efforts",
       },
       {
         header: ["Workload", "Role", "Effort"],
@@ -27,6 +27,7 @@ const CONTRACTS = [
           ["Scoped, known-source file, flow, or configuration lookup", "Execution", "medium"],
           ["Clear routine implementation; known-root-cause fix", "Execution", "medium"],
           ["Figma PC/H5 multi-state implementation; multi-module or complex-state known-root-cause fix", "Execution", "high"],
+          ["Complex cross-project planning or consequential API-contract decisions before implementation", "Specialist Judgment", "high"],
           ["Unknown-root-cause, cross-system, or intermittent bug diagnosis", "Specialist Judgment", "high"],
           ["Ordinary test-code authoring against frozen approved behavior", "Execution", "medium"],
           ["Complex-state or edge-case test-code authoring against frozen approved behavior", "Execution", "high"],
@@ -154,24 +155,48 @@ const CONTRACTS = [
         message: "route unknown diagnosis through Specialist Judgment before Execution fixes",
       },
       {
-        regex: /^- This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment diagnosis phase when the main agent cannot switch to its binding\./m,
-        message: "permit the required specialist diagnosis phase through the serial gate",
+        regex: /^- This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment phase defined below when the main agent cannot switch to its binding\./m,
+        message: "permit required specialist phases through the serial gate",
       },
       {
-        regex: /^- Route unknown-root-cause[^\n]*If the main agent cannot switch to that binding, a bounded native Specialist Judgment diagnosis handoff is allowed even when serial;/m,
-        message: "allow bounded native specialist diagnosis when the main binding cannot switch",
+        regex: /^- If the main agent cannot switch to the required specialist binding, a bounded native handoff for the required Specialist Judgment phase is allowed even when serial\./m,
+        message: "allow bounded native specialist work when the main binding cannot switch",
       },
       {
-        regex: /^- Route unknown-root-cause[^\n]*provide a source packet with the symptom, evidence and source anchors, allowed and forbidden paths, objective diagnosis acceptance criteria, and baseline state\./m,
-        message: "require a bounded source packet for specialist diagnosis",
+        regex: /^- If the main agent cannot switch[^\n]*Provide the decision or symptom, evidence and source anchors, allowed and forbidden paths, objective acceptance criteria and baseline state\./m,
+        message: "require a bounded source packet for specialist work",
       },
       {
-        regex: /^- Route unknown-root-cause[^\n]*This exception does not authorize short lookups or read-backs\./m,
+        regex: /^- If the main agent cannot switch[^\n]*This exception does not authorize short lookups or read-backs\./m,
         message: "keep short lookups and read-backs outside the specialist serial exception",
       },
       {
         regex: /^6\. Do not silently substitute a different model when a binding is unavailable\. Preserve the task state, report the unavailable binding, and either use the Judgment agent as an explicit quality-first fallback or ask the user when the fallback would materially change cost, latency, or scope\./m,
         message: "retain explicit missing-binding fallback",
+      },
+      {
+        regex: /^- Before dependent implementation, use Specialist Judgment at `high` for complex cross-project planning, conflicting authoritative sources, unclear cross-site impact, new architecture, consequential API contracts, cross-system tradeoffs, payments, permissions or security decisions\./m,
+        message: "route consequential decisions to a specialist before implementation",
+      },
+      {
+        regex: /^5\. [^\n]*after two failed correction rounds on the same defect, route to Specialist Judgment for re-diagnosis before more fixes\./m,
+        message: "require specialist re-diagnosis after two failed corrections",
+      },
+      {
+        regex: /^5\. [^\n]*Use `xhigh` only if the `high` investigation leaves competing explanations that further evidence can distinguish\. Report missing evidence or access instead of raising effort to guess\./m,
+        message: "restrict xhigh to evidence-resolvable competing explanations",
+      },
+      {
+        regex: /^- The Testing worker reports the actual command and environment, exit status, evidence or log path, and `PASS`, `FAIL`, `BLOCKED`, or `UNVERIFIED` for each checked criterion\. Separate discovered, executed and skipped counts when tests skip\. A skipped, blocked, or failing check never becomes success, and partial evidence never establishes root cause\./m,
+        message: "separate skipped tests from executed tests and reject false success",
+      },
+      {
+        regex: /^- Test writing [^\n]*Testing is read-only and may not change code, tests, fixtures, configuration, scope, or expected results\./m,
+        message: "keep testing read-only with frozen expectations",
+      },
+      {
+        regex: /^- Testing at `low` executes exact specified checks only; it does not interpret ambiguous output, diagnose causes, or judge visual correctness\.[^\n]*final acceptance remains with Judgment, and high-risk judgment retains Specialist Judgment\./m,
+        message: "keep testing execution separate from diagnosis and final acceptance",
       },
       {
         regex: /^- Delegating test execution is optional;/m,
@@ -890,6 +915,101 @@ const CONTRACTS = [
     ],
   },
   {
+    id: "nx-android-packaging-route",
+    file: "rules/multiverse_nx.md",
+    patterns: [
+      {
+        regex: /^-[^\r\n]*NX Android packaging[^\r\n]*`multiverse-nx-app-packaging`[^\r\n]*explicitly requested remote WebView test[^\r\n]*`multiverse-nx-apk-packaging`[^\r\n]*ordinary packaging and bundled tenant builds/im,
+        message: "route explicit remote WebView testing and bundled APK packaging to their owning skills",
+      },
+    ],
+  },
+  {
+    id: "nx-apk-skill-install",
+    file: "projects.json",
+    expectedProjectSkills: [
+      { project: "whitelabel-gsi-platform-multiverse-nx", skill: "multiverse-nx-apk-packaging" },
+    ],
+    forbiddenManagedSkills: ["multiverse-nx-tenant-tooling", "multiverse-nx-app-packaging"],
+    patterns: [],
+  },
+  {
+    id: "multiverse-nx-apk-packaging",
+    file: "skills/multiverse-nx-apk-packaging/SKILL.md",
+    expectedName: "multiverse-nx-apk-packaging",
+    requiredFiles: ["skills/multiverse-nx-apk-packaging/references/fa11-final-parity.md"],
+    patterns: [
+      {
+        target: "description",
+        regex: /^Prepare, package or repackage bundled Android APKs\b.*\bExclude\b.*\bremote WebView tests\b/i,
+        message: "scope the description to bundled Android APKs and exclude remote WebView tests",
+      },
+      {
+        regex: /\bFor FA11\b[^.\r\n]*\bread \[[^\]\r\n]+\]\(references\/fa11-final-parity\.md\) before (?:any |the )?build\b/i,
+        message: "require the linked FA11 parity matrix before a matching build",
+      },
+      {
+        regex: /Apply the current `apply-site-overlay\.mjs`[\s\S]*?Run Capacitor sync only after the overlaid assets are final/,
+        message: "apply the site overlay before Capacitor sync",
+      },
+      {
+        regex: /align\/sign using the authorized key and verify the actual delivery bytes/,
+        message: "preserve authorized signing and delivered APK verification",
+      },
+      {
+        regex: /\bFor upgrades\b[^\r\n]*\bversionCode\b[^\r\n]*\bPreserve application ID and authorized signing identity with an increasing (?:versionCode|code)\b[^\r\n]*\bMissing original signing material blocks that upgrade path\b/i,
+        message: "preserve upgrade identity, increasing versionCode and the missing-signing block",
+      },
+      {
+        regex: /Only perform device installation\/testing when the user explicitly requests that separate step\.\s+Without device evidence, keep native behavior `UNVERIFIED`/,
+        message: "require separate authorization for device testing and mark missing device evidence UNVERIFIED",
+      },
+    ],
+  },
+  {
+    id: "dashboard-env-config-mode",
+    siblingProject: "Whitelabel_GSI_Dashboard",
+    file: "skills/dashboard-env-config-mode/SKILL.md",
+    expectedName: "dashboard-env-config-mode",
+    patterns: [
+      {
+        target: "description",
+        regex: /^僅在需要判定或切換 Dashboard 身分模式(?=.*\bapiPath\b)(?=.*\bruntime config\b).*不因提到代理端、總控、總代或 STG 就觸發/,
+        message: "scope the description to Dashboard mode or configuration work",
+      },
+      {
+        regex: /觸發後必須檢查 `whitelabel-frontend-config`/,
+        message: "require the frontend config source after a Dashboard mode trigger",
+      },
+    ],
+  },
+  {
+    id: "multiverse-nx-app-packaging",
+    siblingProject: "whitelabel-gsi-platform-multiverse-nx",
+    file: "skills/multiverse-nx-app-packaging/SKILL.md",
+    expectedName: "multiverse-nx-app-packaging",
+    requiredFiles: ["skills/multiverse-nx-app-packaging/references/fa11-acceptance.md"],
+    patterns: [
+      {
+        target: "description",
+        regex: /^僅在明確要求用 NX Capacitor 殼測試遠端 WebView.*\bmultiverse-nx-apk-packaging\b/,
+        message: "scope the description to requested NX remote WebView tests and route bundled APKs to the managed skill",
+      },
+      {
+        regex: /^(?![\s\S]*(?:(?:^|[\r\n])#{2,}[ \t]+Bundled tenant 模式|\bpnpm (?:exec )?nx build\b))[\s\S]*$/i,
+        message: "keep bundled build instructions in the managed APK skill",
+      },
+      {
+        regex: /\]\(references\/fa11-acceptance\.md\)/,
+        message: "retain the FA11 acceptance reference for remote WebView testing",
+      },
+      {
+        regex: /scheme\/host\/effective port[^\r\n]*不要設萬用 `allowNavigation`[^\r\n]*忽略 TLS 錯誤[^\r\n]*放寬 cleartext[^\r\n]*第三方[^\r\n]*原生橋接信任範圍/,
+        message: "retain the remote WebView origin and native bridge boundaries",
+      },
+    ],
+  },
+  {
     id: "dashboard-local-test-project-install",
     file: "projects.json",
     expectedProjectCodexRules: [
@@ -1223,9 +1343,16 @@ function parseFrontmatter(text) {
   return frontmatter;
 }
 
-function runChecks(rootDir) {
+function runChecks(rootDir, onSkip = () => {}) {
   return CONTRACTS.flatMap((contract) => {
-    const absolutePath = path.join(rootDir, contract.file);
+    const sourceRoot = contract.siblingProject
+      ? path.join(rootDir, "..", contract.siblingProject)
+      : rootDir;
+    if (contract.siblingProject && !fs.statSync(sourceRoot, { throwIfNoEntry: false })) {
+      onSkip(contract);
+      return [];
+    }
+    const absolutePath = path.join(sourceRoot, contract.file);
     if (!fs.existsSync(absolutePath) || !fs.statSync(absolutePath).isFile()) {
       return [{ id: contract.id, file: contract.file,
         message: `restore required workflow file: ${contract.file}` }];
@@ -1235,7 +1362,7 @@ function runChecks(rootDir) {
 
     const issues = [];
     for (const requiredFile of contract.requiredFiles || []) {
-      const requiredPath = path.join(rootDir, requiredFile);
+      const requiredPath = path.join(sourceRoot, requiredFile);
       if (!fs.existsSync(requiredPath) || !fs.statSync(requiredPath).isFile()) {
         issues.push({
           id: contract.id,
@@ -1290,10 +1417,13 @@ function runChecks(rootDir) {
       });
     }
 
-    if (contract.expectedProjectSkills) {
+    if (contract.expectedProjectSkills || contract.forbiddenManagedSkills) {
       let projects = [];
+      let globalSkills = [];
       try {
-        projects = JSON.parse(text).projects || [];
+        const manifest = JSON.parse(text);
+        projects = manifest.projects || [];
+        globalSkills = manifest.global?.skills || [];
       } catch {
         issues.push({
           id: contract.id,
@@ -1302,7 +1432,17 @@ function runChecks(rootDir) {
         });
       }
 
-      for (const expected of contract.expectedProjectSkills) {
+      for (const skill of contract.forbiddenManagedSkills || []) {
+        if (globalSkills.includes(skill) || projects.some((project) => (project.skills || []).includes(skill))) {
+          issues.push({
+            id: contract.id,
+            file: contract.file,
+            message: `do not register ${skill} as a managed skill`,
+          });
+        }
+      }
+
+      for (const expected of contract.expectedProjectSkills || []) {
         const project = projects.find((candidate) => candidate.name === expected.project);
         if (!project || !(project.skills || []).includes(expected.skill)) {
           issues.push({
@@ -1441,9 +1581,15 @@ function runChecks(rootDir) {
 
 function main() {
   const rootDir = path.join(__dirname, "..");
-  const issues = runChecks(rootDir);
+  let skipped = false;
+  const issues = runChecks(rootDir, (contract) => {
+    skipped = true;
+    process.stdout.write(`SKIPPED ${contract.id}: sibling checkout ${contract.siblingProject} unavailable\n`);
+  });
   if (issues.length === 0) {
-    process.stdout.write("Skill routing contracts valid.\n");
+    process.stdout.write(skipped
+      ? "Skill routing contracts valid for checked files.\n"
+      : "Skill routing contracts valid.\n");
     return;
   }
 
