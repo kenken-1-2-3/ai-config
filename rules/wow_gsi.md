@@ -49,6 +49,7 @@ Apply these rules to WOW/GSI projects unless the user explicitly says otherwise.
 ## Scope Control
 
 - Only implement the requested requirement.
+- For Jira scope choices, including a permission request, follow the compatibility and recommendation guidance in `skills/requirements-grill/SKILL.md` (under the ai-config source of truth). This does not trigger an interview.
 - Do not introduce or change user-visible behavior based only on API／schema／response or repository fields. Placeholder, hint, tooltip, validation／error copy, masking, automatic clearing, default／preselection, sorting, disabled state, acceptance criteria, and test expectations require a ticket／Notion／user requirement, visual source, or explicit user decision that directly specifies the behavior. Otherwise record only the technical fact and leave the UI unchanged; ask only when implementation truly requires a product decision.
 - Do not optimize unrelated screens, styles, layouts, micro-interactions, transitions, or animations unless the user explicitly asks for those changes.
 - Keep visual and motion changes limited to what is necessary for the requirement.
@@ -56,7 +57,7 @@ Apply these rules to WOW/GSI projects unless the user explicitly says otherwise.
 - When the user attempts the action and the backend rejects or cannot persist it, preserve the form state and show an explicit reminder that identifies what was not saved and why. Do not show a success state or silently discard values.
 - Permission enforcement, destructive-action confirmation, in-flight duplicate prevention, loading locks, and objectively invalid input remain valid blockers. These safeguards must not be used as a generic substitute for an incomplete backend contract.
 - A backend constraint may still be enforced, but any new frontend validation rule, message, hide／disable state, or other user-perceived presentation remains subject to the product-authority rule above.
-- Treat an API contract gap as material when a required endpoint, request／response field, enum or mode discriminator, persistence mapping, or live-response behavior is absent or has not been verified against an authoritative schema or real response, and guessing could change displayed data, mode selection, save behavior, data integrity, or acceptance.
+- Treat an API contract gap as material when a required endpoint, request／response field, enum or mode discriminator, persistence mapping, or live-response behavior is absent or has not been verified against an authoritative schema or real response, and guessing could change displayed data, mode selection, save behavior, data integrity, or acceptance. Verify the business meaning and coverage with the backend contract before deriving values. Never infer an order's status or submission time from ledger entries, absence from a pending list or a sample correlation without a documented mapping. Seek the authoritative endpoint or backend clarification under existing communication permissions.
 - On discovery, pause the affected integration path and tell the user in the same user-facing turn, before continuing code that depends on it. Report the exact missing or unknown contract, the evidence checked, affected requirements and screens, impact, safe remaining scope, and owner／next action. Do not bury the notification only in a spec, code comment, or final handoff. Unaffected independent work may continue.
 - Do not guess a production response shape, silently make assumed fields optional, or use `0`, empty strings, `-`, empty lists, or similar defaults to make missing data look valid. Until the contract is verified, keep affected API／Network／persistence verification `BLOCKED`; do not claim the affected integration or feature is tested, complete, or release-ready, and do not merge or promote the affected feature to `main`, deploy it, or release it. A feature-branch commit or push may preserve explicitly incomplete work only after the user has been told and explicitly accepts that exact API／verification gap for that operation.
 - A request to use fake／mock／fixture／stub data authorizes only the explicitly bounded UI-only slice. Fixtures must remain test／dev-only and must not become a production fallback or test-only production path. Fixture success is UI evidence only, never integration success, and does not resolve the API blocker. A material contract gap is a technical fact, not a product question; ask the user only when a fallback or scope decision is actually required.
@@ -98,6 +99,7 @@ Apply these rules to WOW/GSI projects unless the user explicitly says otherwise.
 
 ## Testing
 
+- For Jira features and fixes, apply [Independent Jira acceptance](rules/agent_dispatch.md#independent-jira-acceptance) before acceptance, QA-ready handoff or production promotion, including work without a spec.
 - Write tests to verify the work; "do not commit test files" does not mean tests are optional.
 - Do not include test files in commits; remove or unstage them before committing, after using them for verification.
 
@@ -116,7 +118,7 @@ Apply these rules to WOW/GSI projects unless the user explicitly says otherwise.
 - This is an optional workflow used only when the user explicitly asks to turn a requirement into a spec for another agent to implement.
 - Roles are flexible: Claude or Codex may write the spec, implement from the spec, or review the result against the spec. Do not assume the workflow is always Claude writes, Codex implements, Claude reviews.
 - The spec is the single source of truth for the handoff. Write it in the ai-config repo at `~/wow/ai-config/specs/<project>/<feature>.md`, where it is version-controlled and committed (do not put specs in the project repo).
-- A spec must include acceptance criteria as a checklist; review checks the diff against those criteria, item by item.
+- A spec must include an acceptance checklist. Verify each item against the diff and evidence. For Jira work, follow [Independent Jira acceptance](rules/agent_dispatch.md#independent-jira-acceptance) even when the handoff spec is approved.
 - A spec must include the required Git Flow setup: base branch, work branch name, and a note that implementation starts only after creating/switching to that work branch.
 - When implementing from a spec (Codex) or reviewing against one (Claude), treat the spec as the contract: if the requirement needs to change mid-way, update the spec first, then continue.
 - For authorized implementation of an approved spec that needs multiple coherent execution slices, read `~/wow/ai-config/skills/spec-driven-workflow/references/execution.md`. This is an execution reference, not a trigger to reload the spec-authoring skill; a small single-slice task does not need a task graph.

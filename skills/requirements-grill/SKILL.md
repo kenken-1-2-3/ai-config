@@ -15,7 +15,7 @@ Turn consequential ambiguity into explicit decisions before writing a spec or im
 
 ## Automatic gate
 
-Before asking a question, inspect the scoped authoritative inputs already available: the ticket, Figma, approved spec, repository behavior, related tests, and project rules. Do not ask the user for a fact that those sources can resolve safely.
+Before asking a question, inspect the scoped authoritative inputs already available: the ticket, Figma, approved spec, repository behavior, related tests, and project rules. Trace distinct callers first. If the ticket and preserved behavior can coexist, keep both instead of offering a false choice. Apply global Authorization boundaries separately: a site-specific condition inside a shared handler still changes shared code. If that edit lacks permission, ask only for that scope before editing. Do not ask the user for a fact that those sources can resolve safely.
 
 Approval alone does not make silence authoritative. Treat an omitted material decision as unresolved unless the source deliberately defines an inherited behavior or default that covers it.
 
@@ -33,7 +33,7 @@ Ask compact, dependency-aware rounds:
 
 1. Start with the decision that blocks the most downstream choices.
 2. Ask one to three questions at a time. Do not ask a dependent question before its prerequisite is decided.
-3. For each question, give a recommended answer and one short consequence or tradeoff. Avoid a menu of cosmetic choices.
+3. Give a recommended answer and one short consequence or tradeoff. Recommend the Jira-compliant option first when feasible. For each alternative that departs from the source, name the affected clause and observable acceptance impact before selection. If no option conforms, surface the conflict or technical blocker. A request to proceed with feasible work alone grants no exception.
 4. Convert the answer into a testable decision, then check whether any remaining ambiguity still passes the automatic gate.
 5. Stop as soon as implementation or spec work can proceed without a consequential guess.
 

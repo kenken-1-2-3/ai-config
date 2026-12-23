@@ -16,8 +16,8 @@ Harness-agnostic delegation, context-budget and verification rules. Claude Code 
 - 只有在能列出 **至少兩個彼此獨立、可平行推進** 的 subtask 時才委派。只有一個 coherent task、步驟有先後依賴、會寫同一批檔案，或 worker 需要同一份完整 history 時，留在 main agent 處理。
 - 獨立表示：subtask 不需要等待另一個 subtask 的產物、不共享可變狀態，且可以各自用客觀 acceptance 驗收。排程前同時檢查 shared files／interfaces、測試資料、server／port 與 browser foreground ownership；需求沒有相依不代表資源沒有衝突，衝突工作須依序執行。
 - 不為單次 deterministic check、短 read-back、同一檔案的小修或純粹「可能比較快」而開 subagent；委派與整合成本也要算進 context budget。
-- 不派多個 worker 重做同一份分析。需要第二觀點時，把它明確定義成 review，並只在下方列出的高風險條件使用。
-- The Codex quality-first serial handoff below is the only exception to the parallel-subtask requirement and to the ban on delegating small/single-file changes. Its purpose is separation of judgment from implementation, not concurrency.
+- 不派多個 worker 重做同一份分析。第二觀點依下方 Verification proportional to risk 判定。
+- The exceptions to the parallel-subtask and small-task limits are the Codex quality-first serial handoff below and mandatory [Independent Jira acceptance](#independent-jira-acceptance) across harnesses. These separate judgment from implementation.
 - This exception covers one bounded implementation or known-root-cause fix, or a required Specialist Judgment phase defined below when the main agent cannot switch to its binding. Deterministic checks, short read-backs, and other unresolved judgment remain with the main agent.
 
 ### Quality-first serial handoff (Codex pilot, started 2026-08-17)
@@ -91,7 +91,7 @@ For a Codex request that changes code or behavior:
 
 ## Minimal context envelope
 
-每個 delegated／resumed task 只攜帶：
+一般 delegated／resumed task 只攜帶以下資料。Jira 驗收使用下方 Independent Jira acceptance 的交接格式，以原單取代作者提供的驗收條件。
 
 1. Goal + why。
 2. 精確路徑、active `REQ-ID` 與必要 source anchors。
@@ -102,13 +102,20 @@ For a Codex request that changes code or behavior:
 
 ## Verification proportional to risk
 
-- Deterministic command、測試、build、typecheck、lint、資料查詢，以及依 acceptance criteria 逐條 read-back，都算獨立 evidence；不強制再找第二個模型批准。
-- 第二模型 review 只用於高風險變更：金流／權限／安全、不可逆 migration、大範圍跨模組行為、來源語意仍有歧義，或使用者明確要求。Review 只讀必要 diff、spec path 與 active `REQ-ID`，不重播全 history。
+- Deterministic checks, tests and read-back supply evidence. Jira acceptance below requires independent review. For other work, keep the existing delegation gate and project requirements. Reserve second-model review for explicit requests, project mandates or high-risk changes (payments, permissions, security, irreversible migrations, broad cross-module behavior or unresolved source ambiguity). Reference source, diff and evidence locations without replaying history.
 - UI 視覺驗證依對應 skill 的 state manifest 與迴圈上限執行；不可用無限次 reviewer 往返取代量測與 deterministic checks。
 - 未執行的檢查要明說，不得以模型信心補成「已驗證」。
 - Bind regression evidence to the reported runtime state and authoritative API types at the affected seam. Include relevant known requirements such as numeric versus string zero, long localized dates, populated/empty data, pagination, or auth states only when they exercise the reported fault or affected behavior; do not invent product expectations or treat fixtures as integration proof.
 - Reuse a worker or prior passing evidence only while its binding, authorized scope, acceptance packet, and relevant current code/configuration/environment/data/source/dependency state remain valid and unchanged. Changed relevant or shared dependencies invalidate affected cases; rerun those cases and every mandatory project or final per-criterion acceptance gate. Record reused evidence and its scope; unknown freshness remains `UNVERIFIED`. Do not re-review the same immutable packet without new risk, evidence, or change.
 - Fixed scripts and monitor waits should retain bounded delta logs: changed state, exit status, errors, and evidence paths. Do not automatically change schedule, frequency, notifications, or authorization to reduce output or repeated work.
+
+### Independent Jira acceptance
+
+- For every Jira-backed feature or bug fix, with or without a spec, require a fresh read-only reviewer before claiming acceptance, handing off as ready for QA, or promoting to production. This includes a small fix or a single ticket in a batch. Apply to the candidate and stage being claimed. A scoped STG deployment needed to obtain evidence is not acceptance. Lookups, planning and status reports alone do not trigger review.
+- Use a separate model run that did not author the spec, implementation or tests. In Codex use Specialist Judgment at `high` with `fork_turns="none"` even when the main agent has the same binding. In Claude Code use a fresh high-risk reviewer. Give only issue keys, source access, review scope, candidate identity and artifact locations. Withhold the author's checklist, diff contents, test results and verdict from the initial prompt. Keep one browser owner. If an independent reviewer is unavailable, mark acceptance `UNVERIFIED`; self-review and the general fallback cannot replace it.
+- **Read Jira first.** Follow `rules/jira_readonly.md`. The reviewer directly opens each original issue, checks its current revision, governing comments and required attachments, then derives a numbered checklist before reading the spec, diff or test results. Include body requirements outside the acceptance list. Split combined clauses by entry, role, state and viewport where required. Missing original access or required source material leaves affected coverage `UNVERIFIED`; a summary, generated spec or test list cannot substitute.
+- **Reconcile both ways.** Compare that checklist against the actual candidate, the spec if present, and primary evidence. Flag omitted, changed and unsupported behavior even when tests pass. In the existing acceptance record, link each Jira anchor to expected vs observed behavior, candidate/environment, evidence and verdict. Cross-reference REQ/AC/VT where present. Keep explicit overrides alongside the original clause with decision evidence and scope. Report an approved departure as a deviation, never as an original Jira pass. A partial or provisional approval cannot waive other criteria.
+- **Decide per item.** Use `PASS` only for demonstrated behavior, `FAIL` for contradiction, `BLOCKED` for a missing prerequisite and `UNVERIFIED` for missing or stale proof. Missing rows or any unresolved item prevent overall acceptance, QA-ready and production-ready claims. Record reviewer run, source revision, candidate and evidence location. After fixes or source drift, recheck affected items independently, reconcile full coverage and retain all final project checks under the freshness rule above. Main owns remediation and final reporting.
 
 ## Retry and escalation
 

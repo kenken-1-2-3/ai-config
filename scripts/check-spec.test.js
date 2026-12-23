@@ -1245,6 +1245,133 @@ test("--complete is reserved for the canonical feature spec", (t) => {
   assert.match(result.stderr, /only a CANONICAL spec can claim feature completion/i);
 });
 
+const jiraReview = "- Jira review: GSI-1549 | PASS | reviewer=review-run-17 | revision=1a2b3c4 | evidence=verification.md#GSI-1549";
+
+function jiraReviewSpec({
+  title = "GSI-1549 sample spec",
+  original = "",
+  source = "| SRC-REQ | 2026-08-06 | Scope / behavior | https://example.test/requirements |",
+  reviews = [],
+} = {}) {
+  return validSpec({
+    sourceRows: [
+      source,
+      "| SRC-UI | 2026-08-06 | UI / visual | [reference](./assets/reference.png) |",
+      "| SRC-API | v3 | API / persistence | https://example.test/api |",
+    ],
+    matrixRows: [
+      "| REQ-001 | SRC-REQ; SRC-UI; SRC-API | Edit form | PUT endpoint | CONFIRMED | N/A — no decision needed | AC-001 | VT-001 |",
+    ],
+    decisionRows: [],
+    acceptanceChecked: true,
+    verificationChecked: true,
+    evidence: "unit test and screenshot recorded",
+    featureStatus: "COMPLETE",
+    remainingReqIds: "NONE",
+  })
+    .replace("# Sample spec", `# ${title}`)
+    .replace("Sample goal.", `Sample goal.\n${original}`)
+    .replace("- Remaining / blocked REQ IDs: NONE", [
+      "- Remaining / blocked REQ IDs: NONE",
+      ...reviews,
+    ].join("\n"));
+}
+
+test("--complete requires a Jira PASS record for the title issue", (t) => {
+  const missing = runChecker(makeFixture(t, jiraReviewSpec()), "--complete");
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /GSI-1549.*missing Jira review/i);
+
+  const present = runChecker(makeFixture(t, jiraReviewSpec({ reviews: [jiraReview] })), "--complete");
+  assert.equal(present.status, 0, present.stderr || present.stdout);
+});
+
+test("--complete accepts links and local section anchors for Jira review evidence", (t) => {
+  for (const locator of ["[review](https://example.test/reviews/1549)", "#逐條驗收紀錄"]) {
+    const spec = jiraReviewSpec({ reviews: [jiraReview.replace("verification.md#GSI-1549", locator)] });
+    const result = runChecker(makeFixture(t, spec), "--complete");
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  }
+});
+
+test("--complete requires original-link and behavior-source Jira issues separately", (t) => {
+  const spec = {
+    title: "Sample spec",
+    original: "- 原始需求連結：[Original issue](https://example.test/browse/GSI-1549)，關聯 [older issue](https://example.test/browse/GSI-999)",
+    source: "| SRC-REQ | 2026-08-06 | Scope / behavior | [Original behavior](https://example.test/browse/OPS-42?focusedCommentId=17) |",
+    reviews: [jiraReview],
+  };
+  const missing = runChecker(makeFixture(t, jiraReviewSpec(spec)), "--complete");
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /OPS-42.*missing Jira review/i);
+  assert.doesNotMatch(missing.stderr, /GSI-999|GSI-1549.*missing Jira review/i);
+
+  const noRecords = runChecker(makeFixture(t, jiraReviewSpec({ ...spec, reviews: [] })), "--complete");
+  assert.match(noRecords.stderr, /GSI-1549.*missing Jira review/i);
+
+  const both = runChecker(makeFixture(t, jiraReviewSpec({
+    ...spec,
+    reviews: [jiraReview, jiraReview.replaceAll("GSI-1549", "OPS-42")],
+  })), "--complete");
+  assert.equal(both.status, 0, both.stderr || both.stdout);
+});
+
+test("--complete detects a GSI issue named in a Scope / behavior snapshot", (t) => {
+  const result = runChecker(makeFixture(t, jiraReviewSpec({
+    title: "Sample spec",
+    source: "| SRC-REQ | Jira GSI-1549 updated 2026-08-06 | Scope / behavior | Original behavior section 1 |",
+  })), "--complete");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /GSI-1549.*missing Jira review/i);
+});
+
+test("--complete requires the Jira review bullet in the completion gate", (t) => {
+  const spec = jiraReviewSpec({ reviews: ["```markdown", jiraReview, "```", "<!--", jiraReview, "-->"] })
+    .replace("- Report AC/VT evidence.", `- Report AC/VT evidence.\n${jiraReview}`);
+  const result = runChecker(makeFixture(t, spec), "--complete");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /GSI-1549.*missing Jira review/i);
+});
+
+for (const [name, reviews, error] of [
+  ["duplicate", [jiraReview, jiraReview], /GSI-1549.*duplicate Jira review/i],
+  ["non-PASS", [jiraReview.replace("PASS", "BLOCKED")], /GSI-1549.*Jira review.*PASS/i],
+  ["empty reviewer", [jiraReview.replace("review-run-17", "")], /GSI-1549.*Jira review.*reviewer/i],
+  ["self review", [jiraReview.replace("review-run-17", "self-review")], /GSI-1549.*Jira review.*reviewer/i],
+  ["current run", [jiraReview.replace("review-run-17", "current-run")], /GSI-1549.*Jira review.*reviewer/i],
+  ["placeholder reviewer", [jiraReview.replace("review-run-17", "<reviewer>")], /GSI-1549.*Jira review.*reviewer/i],
+  ["invalid revision", [jiraReview.replace("1a2b3c4", "HEAD")], /GSI-1549.*Jira review.*revision/i],
+  ["empty revision", [jiraReview.replace("1a2b3c4", "")], /GSI-1549.*Jira review.*revision/i],
+  ["wrong ticket", [jiraReview.replace("GSI-1549", "GSI-1550")], /GSI-1549.*missing Jira review/i],
+  ["unlocated evidence", [jiraReview.replace("verification.md#GSI-1549", "review complete")], /GSI-1549.*Jira review.*evidence/i],
+  ["invalid evidence URL", [jiraReview.replace("verification.md#GSI-1549", "https:///review")], /GSI-1549.*Jira review.*evidence/i],
+  ["missing evidence", [jiraReview.split(" | evidence=")[0]], /GSI-1549.*Jira review.*evidence/i],
+  ["placeholder evidence", [jiraReview.replace("verification.md#GSI-1549", "PENDING")], /GSI-1549.*Jira review.*evidence/i],
+]) {
+  test(`--complete rejects ${name} Jira review records`, (t) => {
+    const result = runChecker(makeFixture(t, jiraReviewSpec({ reviews })), "--complete");
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, error);
+  });
+}
+
+test("Jira review does not gate draft, handoff, or a feature with only incidental Jira references", (t) => {
+  const jiraSpec = makeFixture(t, jiraReviewSpec());
+  for (const args of [[], ["--ready"]]) {
+    const result = runChecker(jiraSpec, ...args);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  }
+
+  const nonJiraSpec = jiraReviewSpec({
+    title: "Sample spec",
+    original: "- 原始需求：[Notion](https://example.test/notion/GSI-365fc5d788a98029911ed5fb255c3032)",
+  })
+    .replace("https://example.test/api", "https://example.test/browse/GSI-1549")
+    .replace("- None.", "- [GSI-1549](https://example.test/browse/GSI-1549) is out of scope.");
+  const result = runChecker(makeFixture(t, nonJiraSpec), "--complete");
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+});
+
 test("feature completion requires exact NONE for remaining requirements", (t) => {
   const matrixRows = [
     "| REQ-001 | SRC-REQ; SRC-UI; SRC-API; SRC-DEC-001 | List | GET endpoint | CONFIRMED | N/A — no decision needed | AC-001 | VT-001 |",

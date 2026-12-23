@@ -15,6 +15,8 @@ Use the relevant sections for a non-trivial behavior/interface change or an expl
 - **TDD — when new feature code has existing test infrastructure under `rules/skill_trigger_guard.md`, or the user explicitly requests test-first work:** derive the expected observable behavior from the approved requirement before production edits. Run a focused test and confirm it fails for the intended missing/wrong behavior, implement, then run it again with the required nearby regression checks. Missing dependencies, syntax errors and broken setup are not a valid red result. Never weaken locked expectations or introduce infrastructure just to satisfy this sequence.
 - **For other fixes:** use the existing project's required verification, preferring a cheap failing-before/passing-after reproduction when practical. Do not manufacture a test for a prose/mechanical edit or use assertions that merely mirror implementation. If no failing-before run is available, state that limit and retain all required after-change gates; inability to show red is not permission to skip them.
 
+- **At each complete block:** check the relevant original clause and visual reference using their verified current anchors. Exercise each required entry separately through its visible result. A direct URL cannot prove a CMS click. For shared controls, check the preserved path too. Then run the relevant focused tests and check functional behavior and visual alignment together on the actual page, covering the relevant PC/H5 viewports and affected states. Capture and open/inspect checkpoint screenshots, corroborate them with rendered visibility/bounds or equivalent runtime read-back, and record evidence/verdicts in the existing ledger against those anchors. These are intermediate observations, not final acceptance or proof of API/persistence integration.
+
 ## Verification: three evidence gates
 
 These are evidence dimensions, not three mandatory reviewers. Establish the affected scope before implementation, then check it against the final diff. Mandatory project checks remain mandatory even if a risk analysis calls the change small.
@@ -34,7 +36,7 @@ These are evidence dimensions, not three mandatory reviewers. Establish the affe
 
 ### 3. Challenge the result and resolve findings
 
-- Use an independent reviewer only when the existing risk gate, project rule or explicit user request requires it. Give the reviewer the intended behavior, exact diff/baseline and necessary source anchors; do not seed it with the author's preferred verdict. Review-only scope does not authorize fixes.
+- Apply [the review triggers and independent Jira acceptance](../rules/agent_dispatch.md#verification-proportional-to-risk). Point to the exact diff, baseline and evidence locations without pasting their contents or the author's verdict. Review-only scope does not authorize fixes.
 - For each actionable finding, require a concrete contract violation, affected path and source evidence; reproduce it with the smallest safe check when possible. Do not discard a critical static finding merely because a live reproduction is unsafe or unavailable: retain the uncertainty and its blocking implication. Deduplicate by root cause and rerun affected checks after authorized fixes.
 - Agreement between models is not proof, and a single reviewer's evidenced finding must not be outvoted. Main owns per-criterion acceptance and the final evidence report, including skipped, blocked and unverified checks. No review verdict authorizes Git operations, deployment or changing frozen requirements.
 

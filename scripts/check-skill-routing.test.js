@@ -296,6 +296,39 @@ const interactionPilotScenarios = [
 ];
 
 const weakeningScenarios = [
+  ...[
+    ["missing spec exempts Jira fixes", "with or without a spec", "only with a spec", "require independent Jira acceptance even without a spec"],
+    ["author self-approval", "unavailable, mark acceptance `UNVERIFIED`", "unavailable, allow self-review", "isolate the reviewer and fail closed without one"],
+    ["spec replaces Jira", "reviewer directly opens each original issue", "reviewer trusts the spec", "derive all Jira criteria before reading candidate material"],
+    ["reviewer seeded with author conclusions", "Withhold the author's checklist", "Supply the author's checklist", "keep the Jira review prompt free of candidate conclusions"],
+    ["missing rows count as complete", "Missing rows or any unresolved item prevent overall acceptance", "Missing rows allow overall acceptance", "block incomplete coverage and recheck affected items"],
+  ].map(([name, from, to, message]) => ({
+    name, from, to, message, file: "rules/agent_dispatch.md", id: "independent-jira-acceptance",
+  })),
+  {
+    name: "only target URL tested",
+    file: "ops/change-workflow.md",
+    from: "Exercise each required entry separately",
+    to: "Exercise just the destination",
+    id: "complete-block-ui-cadence",
+    message: "check each real entry against its source at the block checkpoint",
+  },
+  {
+    name: "default choice violates the ticket",
+    file: "skills/requirements-grill/SKILL.md",
+    from: "Recommend the Jira-compliant option first",
+    to: "Recommend the cheapest option first",
+    id: "requirements-grill-trigger",
+    message: "avoid false choices and disclose acceptance impact before selection",
+  },
+  {
+    name: "business status guessed from posting",
+    file: "rules/wow_gsi.md",
+    from: "Never infer an order's status",
+    to: "Infer an order's status",
+    id: "backend-gap-interaction",
+    message: "reject inferred business semantics without backend mapping",
+  },
   {
     name: "complex planning delayed until after implementation",
     file: "rules/agent_dispatch.md",

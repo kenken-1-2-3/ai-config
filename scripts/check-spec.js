@@ -152,7 +152,7 @@ function usage(exitCode) {
       "\n" +
       "Without a mode flag, validates structure and traceability.\n" +
       "With --ready, also rejects unresolved requirements and unapproved handoffs.\n" +
-      "With --complete, requires feature-wide checked acceptance and verification evidence.\n",
+      "With --complete, requires feature-wide checked acceptance, verification evidence, and Jira review records when applicable.\n",
   );
   process.exit(exitCode);
 }
@@ -602,6 +602,94 @@ function bulletValue(section, label) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = section.match(new RegExp(`^\\s*-\\s*${escaped}\\s*:\\s*(.+)$`, "im"));
   return match ? match[1].trim() : null;
+}
+
+function collectGoverningJiraIssues(markdown, sourceRows) {
+  const anchors = [markdown.match(/^#[ \t]+(.+)$/m)?.[1] || ""];
+  const header = markdown.split(/^##[ \t]+(?:Scope|Out of Scope|Source Responsibilities)(?:[ \t]+\/|[ \t]*\r?$)/im)[0];
+  const originalRequirement = /^[ \t]*[-*][ \t]+(?:原始需求(?:連結)?|需求來源|Original requirements?(?: (?:links?|sources?))?|Jira(?: (?:issues?|tickets?|links?))?)[ \t]*[:：][ \t]*(.*)$/gim;
+  for (const [, anchor] of header.matchAll(originalRequirement)) anchors.push(anchor);
+  for (const row of sourceRows) {
+    if (normalizeHeader(row.responsibility || "") === "scopebehavior") {
+      anchors.push(row.snapshotrevision || "", row.location || "");
+    }
+  }
+
+  const issues = new Set();
+  const relatedClause = /(?:^|[，,；;（(、]|[ \t]+(?=related\b))\s*(?:related(?:\s+(?:issues?|tickets?))?|references?\s+only|關聯(?:工單|需求)?|相關(?:工單|需求)?|參考(?:工單|需求)?)\s*[:：]?(?=\s|\[|$)/i;
+  const jiraAnchor = /\/browse\/([A-Z][A-Z0-9_]*-\d+)(?![\w-]|\.[\w])|(?<![\w/.-])(GSI-\d+)(?![\w-]|\.[\w])/gi;
+  for (const anchor of anchors) {
+    const governing = anchor.split(relatedClause, 1)[0];
+    for (const [, browseIssue, gsiIssue] of governing.matchAll(jiraAnchor)) {
+      issues.add((browseIssue || gsiIssue).toUpperCase());
+    }
+  }
+  return issues;
+}
+
+function isJiraReviewToken(value) {
+  return (
+    !isPlaceholder(value) &&
+    /^[\w:/@-]*[a-z0-9][\w.:/@-]*$/i.test(value) &&
+    !/^(?:none|unknown|unverified|blocked|placeholder|example|xxx)$/i.test(value)
+  );
+}
+
+function isJiraReviewLocator(value) {
+  const links = extractMarkdownLinkTargets(value);
+  const target = links.length === 1 && value.startsWith("[") && value.endsWith(")") ? links[0] : value;
+  if (isPlaceholder(target) || /[\s<>]/.test(target)) return false;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) {
+    if (!/^[^:]+:\/\/[^/?#]/.test(target)) return false;
+    try {
+      return Boolean(new URL(target).hostname);
+    } catch {
+      return false;
+    }
+  }
+  if (target.startsWith("#")) return /^#[^#]+$/.test(target);
+  return /^(?:[^#]+\/[^#/.][^#]*|[^#/.][^#/]*\.[\w-]+)(?:#[^#]+)?$/.test(target);
+}
+
+function validateJiraReviews(markdown, sourceRows, completion, errors) {
+  const issues = collectGoverningJiraIssues(markdown, sourceRows);
+  if (issues.size === 0) return;
+
+  // Markdown examples and hidden comments are not recorded review results.
+  const reviewLines = (completion || "")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(/^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}\1[`~]*[ \t]*\r?$|(?![\s\S]))/gm, "");
+  const seen = new Set();
+  for (const [, record] of reviewLines.matchAll(/^[ \t]{0,3}-[ \t]+Jira review[ \t]*:[ \t]*(.*)$/gim)) {
+    const [key, status, reviewerField, revisionField, evidenceField, ...extra] = record.split("|").map(cleanInline);
+    const issue = key.toUpperCase();
+    if (!issues.has(issue)) {
+      errors.push(`Jira review must identify a governing issue; found ${key || "no issue"}`);
+      continue;
+    }
+    if (seen.has(issue)) errors.push(`${issue} has duplicate Jira review records in Feature Completion Gate`);
+    seen.add(issue);
+
+    if (status !== "PASS") errors.push(`${issue} Jira review status must be PASS`);
+    const reviewer = reviewerField?.match(/^reviewer=(.*)$/)?.[1].trim() || "";
+    const selfOrPlaceholder = /^(?:\/?root|(?:same|current)[-_](?:agent|run)|self(?:[-_]review)?|me|main|author|implementer|reviewer(?:[-_]id)?|run[-_]id)$/i;
+    if (!isJiraReviewToken(reviewer) || selfOrPlaceholder.test(reviewer)) {
+      errors.push(`${issue} Jira review needs reviewer=<independent run ID>`);
+    }
+    const revision = revisionField?.match(/^revision=(.*)$/)?.[1].trim() || "";
+    const genericRef = /^(?:HEAD|latest|current|candidate|revision|ref|sha|commit|branch|main|master|develop|staging)$/i;
+    if (!isJiraReviewToken(revision) || genericRef.test(revision)) {
+      errors.push(`${issue} Jira review needs revision=<candidate ref>`);
+    }
+    const evidence = evidenceField?.match(/^evidence=(.*)$/)?.[1].trim() || "";
+    if (extra.length || !isJiraReviewLocator(evidence)) {
+      errors.push(`${issue} Jira review needs evidence=<per-item review record locator>`);
+    }
+  }
+
+  for (const issue of issues) {
+    if (!seen.has(issue)) errors.push(`${issue} is missing Jira review in Feature Completion Gate`);
+  }
 }
 
 function sectionHasTable(section) {
@@ -1318,6 +1406,7 @@ function validateSpec(specPath, mode) {
   if (!remaining) errors.push("Feature Completion Gate is missing Remaining / blocked REQ IDs");
 
   if (mode === "complete") {
+    validateJiraReviews(markdown, sourceTable?.rows || [], completion, errors);
     if (specRole !== "CANONICAL") {
       errors.push("only a CANONICAL spec can claim feature completion");
     }

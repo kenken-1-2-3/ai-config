@@ -1,6 +1,6 @@
 # <feature 名稱>
 
-> 交接合約：Spec 作者產出，實作者只依此檔與 active `REQ-ID` 實作，reviewer 對照 `AC-ID`／`VT-ID` 驗證。
+> 交接合約：實作者依核准範圍與 active `REQ-ID` 實作。驗收以原始來源對照需求矩陣與證據。
 > 位置：`~/wow/ai-config/specs/<project>/<feature>.md`
 
 ## Background / 背景與目標
@@ -134,7 +134,10 @@ UI surface 不是 `N/A + 理由` 時，Source anchor / asset 至少引用一個 
 
 - Status: `INCOMPLETE`
 - Remaining / blocked REQ IDs: `REQ-001`
+- Jira review: <issue-key> | UNVERIFIED | reviewer=<獨立審查 run ID> | revision=<候選版本> | evidence=<逐條紀錄路徑或連結>
 - Complete check: `node ~/wow/ai-config/scripts/check-spec.js --complete <本 spec 絕對路徑>`
+
+每張 Jira 主單一行，依 [獨立驗收規則](/Users/kenyu/wow/ai-config/rules/agent_dispatch.md#independent-jira-acceptance) 填寫，無 Jira 來源時刪除此行。
 
 完成一個 slice 只更新該批 active REQ 的 AC／VT evidence，不可把 Feature Completion Gate 改成 `COMPLETE`。只有本檔 Role = `CANONICAL`、所有非排除需求均驗收、沒有 `API_CONTRACT_MISSING`／`UI_REQUIRED_API_BLOCKED`／未決狀態、Remaining / blocked REQ IDs 精確等於 `NONE` 且 complete check 通過，才可宣稱整個 feature 完成。`SLICE` spec 永遠不能改成 `COMPLETE`。
 

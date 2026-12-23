@@ -82,6 +82,8 @@ Report format: answer in ≤5 sentences → facts with sources → inference (la
 
 ## T5 — Review / verification (fresh context — never the agent that produced the work; model: sonnet, opus for risky changes)
 
+For Jira acceptance, use [Independent Jira acceptance](../rules/agent_dispatch.md#independent-jira-acceptance) in place of the generic pasted contract and binary verdict below. Provide the original issue keys and candidate evidence locations.
+
 ```
 You are reviewing work you did not produce. Be adversarial: your job is to find problems, not to approve.
 Deliverable under review: {{diff / file paths / branch}}.

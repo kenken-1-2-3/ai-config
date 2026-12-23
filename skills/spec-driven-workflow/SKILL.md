@@ -15,7 +15,7 @@ description: Use when the user explicitly asks to author, update, hand off, or a
 
 ## 核心不變量：需求必須對稱
 
-- **來源 → spec 完整**：原需求的每個功能、欄位、入口、狀態與限制，都要有 `REQ-ID`。
+- **來源 → spec 完整**：原需求的每個功能、欄位、入口、狀態與限制，都要有 `REQ-ID`。Jira 來源在 Background 原始需求連結及 Scope / behavior 保留原單 key、網址、版本與條文位置。列舉的入口分別連到能證明該入口的驗證；明確改規格時保留原條文與決策差異。
 - **spec → 來源可追溯**：spec 的每個產品概念與 user-visible 行為，都要指回直接明示該行為的 Responsibility = `Scope / behavior`、`UI / visual` 或 `User decision` 來源。API／schema／response 與 repo 欄位只能作為技術／現況證據，不能單獨授權 placeholder、hint、tooltip、validation／錯誤文案、masking、自動清值、default／preselection、sorting、disabled state、驗收條件或測試期待。
 - **UI ↔ persistence 分開判斷**：需求要求的控制項必須保持 enabled、selectable、editable；API、schema、endpoint 或 persistence 缺口不得作為 hide、pre-disable 或 lock 的理由。使用者完成輸入並嘗試動作後，若後端拒絕或無法持久化，保留表單狀態並明確提醒哪些值未儲存及原因；不得顯示假成功或靜默丟值。權限、破壞性操作確認、in-flight 防重複、loading lock 與客觀無效輸入仍可阻擋互動或送出。
 - **後端限制不自動授權前端 UX**：後端可以執行既有 constraint；新增前端 validation、copy、hide／disable state 或其他使用者可感知呈現，仍須通過產品權威來源 gate。
@@ -98,7 +98,8 @@ checker 負責 spec role、ID、必要章節、source coverage、User decision a
 
 ## Review 與完成條件
 
-- 先核對 active `REQ-ID`，再逐條核對其 `AC-ID` 與 `VT-ID`；不得用「大致完成」取代逐條結果。
+- Jira 驗收先依 [Independent Jira acceptance](/Users/kenyu/wow/ai-config/rules/agent_dispatch.md#independent-jira-acceptance) 從原單建立清單，再對回 `REQ-ID`、`AC-ID`、`VT-ID` 和實際證據。Slice 只核對當批，整張驗收須回查所有條文，包括矩陣漏列及決策排除項。其他來源照原有雙向核對流程。
+- 整張 Jira 驗收時在 Feature Completion Gate 每張主單填一行 `Jira review`，指向已有的逐條驗收紀錄。只有獨立審查完成、所有適用項通過且已核對決策範圍才填 `PASS`。`--complete` 僅檢查引用格式；主模型仍須讀回原單版本、審查身分、目標版本和逐條結果，不能以檢查器通過替代驗收。
 - 逐條反問「刪掉此 user-visible 行為後是否仍完全符合產品來源」；若是，且沒有 `User decision` 補充授權，就把它視為 scope creep 並移除。
 - 檢查是否遺漏來源要求、是否出現無來源的新功能、是否把局部 API blocker 擴大成 UI 刪除／預先停用，或在失敗時清掉輸入、顯示假成功。若 API contract／read-back 未驗證，確認已同輪告知、標 `API_CONTRACT_MISSING` 並留下 `NTF-ID`；fixture pass 不得算 integration evidence。
 - 檢查 Out of scope 與 Decision Log，避免實作者重新決定已凍結事項。

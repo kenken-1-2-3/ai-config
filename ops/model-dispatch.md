@@ -6,7 +6,7 @@ For the main-session model ("the commander"). Goal: the main conversation holds 
 
 ## 1. Apply the core delegation gate before choosing an agent
 
-先依 `rules/agent_dispatch.md` 列出至少兩個彼此獨立、可平行且各自可驗收的 subtasks；列不出來就由 commander 處理。檔案數量、輸出長度或「bulk work」本身都不是委派理由，一個 sequential 30-file refactor 仍是一個 coherent task。
+先依 `rules/agent_dispatch.md` 判斷。Independent Jira acceptance 依該節的串行例外使用獨立的高風險 reviewer。其餘工作須列出至少兩個彼此獨立、可平行且各自可驗收的 subtasks，列不出來就由 commander 處理。檔案數量、輸出長度或「bulk work」本身都不是委派理由。
 
 通過 gate 後才套用本檔的 Claude-specific binding：
 

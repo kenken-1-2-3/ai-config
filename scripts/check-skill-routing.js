@@ -6,6 +6,46 @@ const path = require("node:path");
 
 const CONTRACTS = [
   {
+    id: "complete-block-ui-cadence",
+    file: "ops/change-workflow.md",
+    patterns: [
+      {
+        regex: /At each complete block[^\n]+original clause and visual reference[^\n]+Exercise each required entry separately[^\n]+preserved path/,
+        message: "check each real entry against its source at the block checkpoint",
+      },
+    ],
+  },
+  {
+    id: "independent-jira-acceptance",
+    file: "rules/agent_dispatch.md",
+    patterns: [
+      {
+        regex: /### Independent Jira acceptance\s+- For every Jira-backed feature or bug fix, with or without a spec, require a fresh read-only reviewer[^\n]+ready for QA[^\n]+production/,
+        message: "require independent Jira acceptance even without a spec",
+      },
+      {
+        regex: /separate model run that did not author[^\n]+Specialist Judgment[^\n]+fork_turns="none"[^\n]+unavailable, mark acceptance `UNVERIFIED`/,
+        message: "isolate the reviewer and fail closed without one",
+      },
+      {
+        regex: /Withhold the author's checklist, diff contents, test results and verdict from the initial prompt/,
+        message: "keep the Jira review prompt free of candidate conclusions",
+      },
+      {
+        regex: /reviewer directly opens each original issue[^\n]+before reading the spec, diff or test results[^\n]+body requirements[^\n]+Split combined clauses/,
+        message: "derive all Jira criteria before reading candidate material",
+      },
+      {
+        regex: /each Jira anchor to expected vs observed behavior[^\n]+evidence and verdict[^\n]+approved departure as a deviation/,
+        message: "reconcile original clauses and explicit departures with evidence",
+      },
+      {
+        regex: /Missing rows or any unresolved item prevent overall acceptance[^\n]+recheck affected items independently/,
+        message: "block incomplete coverage and recheck affected items",
+      },
+    ],
+  },
+  {
     id: "interaction-pilot-routing",
     file: "rules/agent_dispatch.md",
     markdownTables: [
@@ -283,6 +323,10 @@ const CONTRACTS = [
     file: "skills/requirements-grill/SKILL.md",
     expectedName: "requirements-grill",
     patterns: [
+      {
+        regex: /Trace distinct callers first[\s\S]*Recommend the Jira-compliant option first[^\n]*affected clause and observable acceptance impact/,
+        message: "avoid false choices and disclose acceptance impact before selection",
+      },
       {
         target: "description",
         regex: /^Use when\b/i,
@@ -604,6 +648,14 @@ const CONTRACTS = [
     id: "backend-gap-interaction",
     file: "rules/wow_gsi.md",
     patterns: [
+      {
+        regex: /Never infer an order's status or submission time[^\n]*without a documented mapping/,
+        message: "reject inferred business semantics without backend mapping",
+      },
+      {
+        regex: /For Jira features and fixes, apply \[Independent Jira acceptance\]\(rules\/agent_dispatch\.md#independent-jira-acceptance\)/,
+        message: "route direct Jira implementation to the independent reviewer",
+      },
       {
         regex: /Required product controls must remain enabled, selectable, and editable/i,
         message: "keep required product controls interactive",
