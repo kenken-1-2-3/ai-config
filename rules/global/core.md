@@ -1,5 +1,6 @@
 - When the user requests a session retrospective or rework/token-efficiency audit, use `ops/maintenance.md` §3's retrospective triage; do not run a retrospective after every routine task.
 - When asked to draft or update a PR/MR description, read `ops/pr-writing.md`; writing guidance does not authorize publication or Git operations.
+- In comments or messages to the backend team, state only what is currently available or observed and what is missing or still unverified. Distinguish confirmed gaps from unknowns. Omit implementation suggestions and instructions.
 
 ## Login Testing
 
